@@ -34,9 +34,12 @@
             <!-- CAPA DINÁMICA DE LOS 6 SECTORES DE RIVALES + RECUADROS EN BORDE DE MADERA -->
             <Pane fx:id="capaSectores" prefHeight="941.0" prefWidth="1672.0"/>
 
-            <!-- CENTRO DE LA MESA (DEBAJO DEL LOGO POKER): POZO TOTAL Y BOTÓN SIGUIENTE MANO -->
+            <!-- CENTRO DE LA MESA: POZOS APILADOS VERTICALMENTE A IZQ/DER DEL LOGO -->
+            <VBox fx:id="contenedorPozosIzquierda" alignment="CENTER" layoutX="570.0" layoutY="395.0" prefWidth="165.0" spacing="6.0"/>
+            <VBox fx:id="contenedorPozosDerecha" alignment="CENTER" layoutX="950.0" layoutY="395.0" prefWidth="165.0" spacing="6.0"/>
+
             <VBox alignment="CENTER" layoutX="676.0" layoutY="515.0" prefWidth="320.0" spacing="5.0">
-                <HBox alignment="CENTER" spacing="8.0">
+                <HBox fx:id="boxBoteUnico" alignment="CENTER" spacing="8.0">
                     <HBox fx:id="contenedorFichasPozo" alignment="CENTER"/>
                     <Label fx:id="lblBote" style="-fx-background-color: rgba(0,0,0,0.75); -fx-text-fill: #2ecc71; -fx-font-size: 19px; -fx-font-weight: bold; -fx-padding: 3 16; -fx-background-radius: 14; -fx-border-color: #f1c40f; -fx-border-radius: 14;" text="BOTE: $0"/>
                 </HBox>
@@ -68,7 +71,6 @@
                     <Button fx:id="btnConfirmarDescarte" onAction="#onBotonConfirmarDescarteClick" style="-fx-background-color: #e67e22; -fx-text-fill: white; -fx-font-weight: bold; -fx-font-size: 14px; -fx-cursor: hand;" text="Servido (No descartar)"/>
                 </HBox>
 
-                <Label fx:id="lblMensajeMesa" style="-fx-text-fill: #ff7675; -fx-font-size: 12px; -fx-font-weight: bold; -fx-background-color: rgba(0,0,0,0.65); -fx-padding: 2 8; -fx-background-radius: 6;" text=""/>
             </VBox>
 
             <!-- OVERLAY DE LOBBY / SALA DE ESPERA -->

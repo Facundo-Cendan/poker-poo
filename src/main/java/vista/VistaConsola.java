@@ -1,10 +1,9 @@
 package vista;
 
 import controlador.Controlador;
+import enums.EstadoJugador;
 import enums.FaseMano;
-import enums.Palo;
 import enums.TipoJugada;
-import enums.Valor;
 import java.rmi.RemoteException;
 import java.util.ArrayList;
 import java.util.List;
@@ -15,15 +14,19 @@ import modelo.IPartida;
 import modelo.ResultadoShowdown;
 
 public class VistaConsola implements IVista {
+    private static final int FICHAS_POR_DEFECTO = 1000;
+
     private Controlador controlador;
     private EstadoConsola estadoActual;
     private final Scanner scanner;
     private IPartida ultimaPartida;
     private IJugador ultimoMiJugador;
+    private volatile boolean uniendose;
 
     public VistaConsola() {
-        this.estadoActual = EstadoConsola.EN_MENU;
         this.scanner = new Scanner(System.in);
+        this.estadoActual = EstadoConsola.EN_MENU;
+        this.uniendose = false;
     }
 
     @Override
@@ -34,105 +37,9 @@ public class VistaConsola implements IVista {
     @Override
     public void iniciar() {
         mostrarMenuPrincipal();
-        Thread hiloLectura = new Thread(() -> {
-            while (scanner.hasNextLine()) {
-                String linea = scanner.nextLine().trim();
-                if (!linea.isEmpty()) {
-                    procesarEntrada(linea);
-                }
-            }
-        });
-        hiloLectura.setDaemon(true);
-        hiloLectura.start();
-    }
-
-    public void procesarEntrada(String entrada) {
-        try {
-            switch (estadoActual) {
-                case EN_MENU -> {
-                    if (entrada.equalsIgnoreCase("R")) {
-                        mostrarRanking(controlador.obtenerTop5());
-                    } else {
-                        controlador.unirse(entrada, 1000);
-                    }
-                }
-                case EN_SALA_ESPERA -> {
-                    if (entrada.equalsIgnoreCase("I")) {
-                        controlador.iniciarPartida();
-                    } else if (entrada.toUpperCase().startsWith("C ")) {
-                        String[] partes = entrada.split("\\s+");
-                        boolean ley = partes[1].equalsIgnoreCase("S");
-                        int ante = (partes.length > 2) ? Integer.parseInt(partes[2]) : 10;
-                        controlador.configurarPartida(ley, ante);
-                        mostrarOpcionesDisponibles();
-                    } else if (entrada.equalsIgnoreCase("R")) {
-                        mostrarRanking(controlador.obtenerTop5());
-                    } else {
-                        System.out.println(">> Opción no reconocida.");
-                        mostrarOpcionesDisponibles();
-                    }
-                }
-                case EN_APUESTAS -> {
-                    if (!controlador.esMiTurno()) {
-                        System.out.println(">> Aguarda tu turno para actuar.");
-                        return;
-                    }
-                    String[] partes = entrada.split("\\s+");
-                    switch (partes[0].toUpperCase()) {
-                        case "P" -> controlador.pasar();
-                        case "I" -> controlador.igualar();
-                        case "A" -> {
-                            int monto = (partes.length > 1) ? Integer.parseInt(partes[1]) : 10;
-                            controlador.apostarOSubir(monto);
-                        }
-                        case "ALL" -> controlador.irAllIn();
-                        case "F" -> controlador.retirarse();
-                        case "R" -> mostrarRanking(controlador.obtenerTop5());
-                        default -> {
-                            System.out.println(">> Comando inválido.");
-                            mostrarOpcionesDisponibles();
-                        }
-                    }
-                }
-                case EN_DESCARTE -> {
-                    if (!controlador.esMiTurno()) {
-                        System.out.println(">> Aguarda tu turno para descartar.");
-                        return;
-                    }
-                    if (entrada.equalsIgnoreCase("R")) {
-                        mostrarRanking(controlador.obtenerTop5());
-                    } else if (entrada.equals("0")) {
-                        controlador.descartar(new ArrayList<>());
-                    } else {
-                        String[] tokens = entrada.split("[,\\s]+");
-                        List<Integer> indices = new ArrayList<>();
-                        for (String t : tokens) {
-                            indices.add(Integer.parseInt(t) - 1);
-                        }
-                        controlador.descartar(indices);
-                    }
-                }
-                case FIN_MANO -> {
-                    if (entrada.equalsIgnoreCase("S")) {
-                        controlador.continuarSiguienteMano();
-                    } else if (entrada.equalsIgnoreCase("R")) {
-                        mostrarRanking(controlador.obtenerTop5());
-                    } else {
-                        System.out.println(">> Opción no reconocida.");
-                        mostrarOpcionesDisponibles();
-                    }
-                }
-                case FIN_PARTIDA -> {
-                    if (entrada.equalsIgnoreCase("R")) {
-                        mostrarRanking(controlador.obtenerTop5());
-                    } else {
-                        mostrarOpcionesDisponibles();
-                    }
-                }
-            }
-        } catch (NumberFormatException e) {
-            System.out.println(">> Formato numérico inválido.");
-            mostrarOpcionesDisponibles();
+        while (scanner.hasNextLine()) {
+            String linea = scanner.nextLine();
+            procesarEntrada(linea);
         }
     }
 
@@ -143,14 +50,163 @@ public class VistaConsola implements IVista {
         mostrarOpcionesDisponibles();
     }
 
+    public void procesarEntrada(String entrada) {
+        String cmd = entrada.trim();
+        if (cmd.isEmpty()) {
+            if (estadoActual == EstadoConsola.FIN_MANO) {
+                controlador.continuarSiguienteMano();
+            }
+            return;
+        }
+
+        if (cmd.equalsIgnoreCase("R")) {
+            mostrarRanking(controlador.obtenerTop5());
+            return;
+        }
+
+        // 1. Si aún no se unió a la mesa: "<NOMBRE> [fichas]"
+        if (controlador.getIdMiJugador() == null) {
+            procesarIngresoJugador(cmd);
+            return;
+        }
+
+        // 2. En Sala de Espera
+        if (estadoActual == EstadoConsola.EN_SALA_ESPERA) {
+            if (cmd.equalsIgnoreCase("I")) {
+                controlador.iniciarPartida();
+            } else if (cmd.toUpperCase().startsWith("C ")) {
+                procesarConfiguracion(cmd);
+            } else {
+                System.out.println("[AVISO] Comando no válido en sala de espera.");
+                mostrarOpcionesDisponibles();
+            }
+            return;
+        }
+
+        // 3. Fin de Mano -> Siguiente mano
+        if (estadoActual == EstadoConsola.FIN_MANO) {
+            if (cmd.equalsIgnoreCase("N") || cmd.equalsIgnoreCase("S")) {
+                controlador.continuarSiguienteMano();
+            } else {
+                System.out.println("[AVISO] Presiona [N] o Enter para continuar a la siguiente mano.");
+            }
+            return;
+        }
+
+        // 4. En Apuestas
+        if (estadoActual == EstadoConsola.EN_APUESTAS) {
+            procesarAccionApuesta(cmd);
+            return;
+        }
+
+        // 5. En Descarte
+        if (estadoActual == EstadoConsola.EN_DESCARTE) {
+            procesarAccionDescarte(cmd);
+        }
+    }
+
+    private void procesarIngresoJugador(String cmd) {
+        String[] partes = cmd.split("\\s+");
+        String nombre = cmd;
+        int fichas = FICHAS_POR_DEFECTO;
+
+        if (partes.length >= 2 && partes[partes.length - 1].matches("-?\\d+")) {
+            fichas = Integer.parseInt(partes[partes.length - 1]);
+            if (fichas <= 0) {
+                System.out.println("[AVISO] Las fichas iniciales deben ser mayores a 0.");
+                mostrarOpcionesDisponibles();
+                return;
+            }
+            nombre = String.join(" ", java.util.Arrays.copyOf(partes, partes.length - 1));
+        }
+
+        uniendose = true;
+        try {
+            controlador.unirse(nombre, fichas);
+        } finally {
+            uniendose = false;
+        }
+    }
+
+    private void procesarConfiguracion(String cmd) {
+        String[] partes = cmd.split("\\s+");
+        if (partes.length != 3 || (!partes[1].equalsIgnoreCase("S") && !partes[1].equalsIgnoreCase("N"))) {
+            System.out.println("[AVISO] Formato correcto: C <S/N> <ante> (ej: C S 10)");
+            return;
+        }
+        try {
+            boolean conLey = partes[1].equalsIgnoreCase("S");
+            int ante = Integer.parseInt(partes[2]);
+            controlador.configurarPartida(conLey, ante);
+        } catch (NumberFormatException e) {
+            System.out.println("[AVISO] El valor del Ante debe ser un número entero.");
+        }
+    }
+
+    private void procesarAccionApuesta(String cmd) {
+        String upper = cmd.toUpperCase();
+        if (upper.equals("P")) {
+            controlador.pasar();
+        } else if (upper.equals("IG")) {
+            controlador.igualar();
+        } else if (upper.equals("ALL")) {
+            controlador.irAllIn();
+        } else if (upper.equals("F")) {
+            controlador.retirarse();
+        } else if (upper.startsWith("A ")) {
+            try {
+                int monto = Integer.parseInt(cmd.substring(2).trim());
+                controlador.apostarOSubir(monto);
+            } catch (NumberFormatException e) {
+                System.out.println("[AVISO] Ingresa un monto numérico válido (ej: A 50).");
+            }
+        } else {
+            System.out.println("[AVISO] Comando de apuesta no reconocido.");
+            mostrarOpcionesDisponibles();
+        }
+    }
+
+    private void procesarAccionDescarte(String cmd) {
+        String upper = cmd.toUpperCase();
+        if (upper.equals("S") || upper.equals("0")) {
+            controlador.descartar(new ArrayList<>());
+            return;
+        }
+        if (upper.startsWith("D ")) {
+            String[] tokens = cmd.substring(2).trim().split("\\s+");
+            List<Integer> indices = new ArrayList<>();
+            try {
+                for (String t : tokens) {
+                    int pos = Integer.parseInt(t);
+                    if (pos < 1 || pos > 5) {
+                        System.out.println("[AVISO] Las posiciones de cartas van de 1 a 5.");
+                        return;
+                    }
+                    indices.add(pos - 1);
+                }
+                controlador.descartar(indices);
+            } catch (NumberFormatException e) {
+                System.out.println("[AVISO] Indica posiciones numéricas de 1 a 5 (ej: D 1 3 5).");
+            }
+        } else {
+            System.out.println("[AVISO] Usa [D 1 3] para descartar o [S] para plantarte servido.");
+        }
+    }
+
     @Override
     public void mostrarSalaEspera(List<IJugador> jugadores) {
-        if (controlador.getIdMiJugador() != null) {
-            this.estadoActual = EstadoConsola.EN_SALA_ESPERA;
+        // Evita imprimir la sala dos veces mientras se completa la asignación de ID al unirse
+        if (uniendose && controlador.getIdMiJugador() == null) {
+            return;
         }
+
+        if (controlador.getIdMiJugador() != null) {
+            estadoActual = EstadoConsola.EN_SALA_ESPERA;
+        }
+
         System.out.println("\n--- SALA DE ESPERA (" + jugadores.size() + "/7 jugadores) ---");
         for (IJugador j : jugadores) {
-            System.out.println(" • " + j.getNombre() + " ($" + j.getFichas() + ")");
+            System.out.println("- " + j.getNombre() + " ($" + j.getFichas() + ")");
         }
         mostrarOpcionesDisponibles();
     }
@@ -168,79 +224,134 @@ public class VistaConsola implements IVista {
                 estadoActual = EstadoConsola.EN_DESCARTE;
             } else if (fase == FaseMano.FIN_MANO) {
                 estadoActual = EstadoConsola.FIN_MANO;
+            } else if (fase == FaseMano.FIN_PARTIDA) {
+                estadoActual = EstadoConsola.FIN_PARTIDA;
             }
 
             System.out.println("\n==================================================");
             System.out.println("FASE: " + formatearFase(fase)
                     + " | BOTE: $" + partida.getBoteTotal()
-                    + " | APUESTA RONDA: $" + partida.getApuestaActual()
-                    + (partida.isConLeyApertura() ? (partida.isMesaAbierta() ? " [MESA ABIERTA]" : " [REQUIERE J-J]") : ""));
-            System.out.println("ÚLTIMA ACCIÓN: " + partida.getUltimaAccion());
+                    + " | Apuesta ronda: $" + partida.getApuestaActual());
+            System.out.println("INFO: " + partida.getUltimaAccion());
             System.out.println("--------------------------------------------------");
 
-            IJugador turno = partida.getJugadorTurno();
             for (IJugador j : partida.getJugadores()) {
-                boolean esTurnoDeEste = (turno != null && turno.getId().equals(j.getId()) && estadoActual != EstadoConsola.FIN_MANO);
-                String puntero = esTurnoDeEste ? ">> " : "   ";
-                System.out.printf("%s%-12s | Fichas: $%-5d | En ronda: $%-4d | %s%n",
-                        puntero, j.getNombre(), j.getFichas(), j.getApuestaEnRonda(), j.getEstado());
+                String marcaTurno = (partida.getJugadorTurno() != null && partida.getJugadorTurno().getId().equals(j.getId()))
+                        ? " <-- TURNO" : "";
+                System.out.println(" * " + j.getNombre() + " | $" + j.getFichas()
+                        + " | Apuesta: $" + j.getApuestaEnRonda()
+                        + " | [" + j.getEstado() + "]" + marcaTurno);
             }
 
             if (miJugador != null && !miJugador.getMano().isEmpty()) {
-                TipoJugada jugadaActual = partida.getJugadaActual(miJugador.getId());
-                mostrarCartasPropias(miJugador.getMano(), jugadaActual);
+                TipoJugada jugada = (miJugador.getMano().size() == 5)
+                        ? partida.getJugadaActual(miJugador.getId()) : null;
+                mostrarCartasPropias(miJugador.getMano(), jugada);
             }
 
             mostrarOpcionesDisponibles();
         } catch (RemoteException e) {
-            mostrarMensaje("Error al actualizar mesa: " + e.getMessage());
+            System.out.println("[ERROR RED] " + e.getMessage());
         }
     }
 
     private void mostrarCartasPropias(List<ICarta> mano, TipoJugada jugadaActual) {
-        System.out.println("--------------------------------------------------");
-        String etiquetaJugada = (jugadaActual != null) ? "  [Jugada actual: " + jugadaActual.name() + "]" : "";
-        System.out.println("TUS CARTAS (ordenadas):" + etiquetaJugada);
-        StringBuilder lineaCartas = new StringBuilder("  ");
+        StringBuilder sb = new StringBuilder("\nTUS CARTAS: ");
         for (int i = 0; i < mano.size(); i++) {
-            lineaCartas.append("[").append(i + 1).append(": ").append(formatearCartaCorta(mano.get(i))).append("]  ");
+            sb.append("[").append(i + 1).append(": ").append(formatearCartaCorta(mano.get(i))).append("] ");
         }
-        System.out.println(lineaCartas);
+        if (jugadaActual != null) {
+            sb.append(" -> (").append(jugadaActual).append(")");
+        }
+        System.out.println(sb);
     }
 
     private void mostrarOpcionesDisponibles() {
         System.out.println("--------------------------------------------------");
-        switch (estadoActual) {
-            case EN_MENU -> System.out.println("OPCIONES: Escribe tu NOMBRE para unirte ($1000) | [R] Ver Top 5 Histórico");
-            case EN_SALA_ESPERA -> System.out.println("OPCIONES: [I]niciar partida | [C S/N <ante>] Configurar (ej: C S 10) | [R]anking");
-            case EN_APUESTAS -> {
-                try {
-                    if (controlador.esMiTurno() && ultimaPartida != null && ultimoMiJugador != null) {
-                        int faltante = Math.max(0, ultimaPartida.getApuestaActual() - ultimoMiJugador.getApuestaEnRonda());
-                        if (faltante == 0) {
-                            System.out.println("TU TURNO: [P]asar | [A <monto>] Apostar | [ALL] All-In | [F]old (Retirarse) | [R]anking");
-                        } else {
-                            System.out.println("TU TURNO (Faltan $" + faltante + " para igualar): [I]gualar ($" + faltante + ") | [A <monto>] Subir | [ALL] All-In | [F]old | [R]anking");
-                        }
-                    } else if (ultimaPartida != null && ultimaPartida.getJugadorTurno() != null) {
-                        System.out.println("Aguardando turno de: " + ultimaPartida.getJugadorTurno().getNombre() + "...");
-                    }
-                } catch (RemoteException ignored) {
-                }
-            }
-            case EN_DESCARTE -> {
-                try {
-                    if (controlador.esMiTurno()) {
-                        System.out.println("TU TURNO DE DESCARTE: Escribe los números de carta (1-5) separados por espacio (ej: 1 4), o [0] para servido | [R]anking");
-                    } else if (ultimaPartida != null && ultimaPartida.getJugadorTurno() != null) {
-                        System.out.println("Aguardando descarte de: " + ultimaPartida.getJugadorTurno().getNombre() + "...");
-                    }
-                } catch (RemoteException ignored) {
-                }
-            }
-            case FIN_MANO -> System.out.println("OPCIONES: [S]iguiente mano | [R] Ver Top 5 Histórico");
-            case FIN_PARTIDA -> System.out.println("OPCIONES: [R] Ver Top 5 Histórico");
+        if (controlador == null || controlador.getIdMiJugador() == null) {
+            System.out.println("OPCIONES: Escribe <NOMBRE> [fichas] para unirte (ej: Facundo 2000, defecto $1000) | [R] Top 5");
+            return;
         }
+
+        if (estadoActual == EstadoConsola.EN_SALA_ESPERA) {
+            System.out.println("OPCIONES: [I]niciar partida | [C S/N <ante>] Configurar (ej: C S 10) | [R]anking");
+            return;
+        }
+
+        if (estadoActual == EstadoConsola.FIN_MANO) {
+            System.out.println("OPCIONES: [N] o Enter para Siguiente Mano | [R]anking");
+            return;
+        }
+
+        if (estadoActual == EstadoConsola.FIN_PARTIDA) {
+            System.out.println("PARTIDA FINALIZADA | [R]anking");
+            return;
+        }
+
+        if (!controlador.esMiTurno()) {
+            System.out.println("Esperando jugada del jugador en turno... | [R]anking");
+            return;
+        }
+
+        if (estadoActual == EstadoConsola.EN_APUESTAS) {
+            try {
+                int faltante = (ultimaPartida != null && ultimoMiJugador != null)
+                        ? Math.max(0, ultimaPartida.getApuestaActual() - ultimoMiJugador.getApuestaEnRonda())
+                        : 0;
+                if (faltante > 0) {
+                    System.out.println("TU TURNO: [IG]ualar ($" + faltante + ") | [A <monto>] Subir | [ALL] All-In | [F]old | [R]anking");
+                } else {
+                    System.out.println("TU TURNO: [P]asar | [A <monto>] Apostar | [ALL] All-In | [F]old (Retirarse) | [R]anking");
+                }
+            } catch (RemoteException e) {
+                System.out.println("TU TURNO: [P]asar | [IG]ualar | [A <monto>] | [ALL] | [F]old");
+            }
+        } else if (estadoActual == EstadoConsola.EN_DESCARTE) {
+            System.out.println("TU TURNO DESCARTE: [D 1 3 ...] Cartas a cambiar (1-5) | [S] Servido (no cambiar) | [R]anking");
+        }
+    }
+
+    @Override
+    public void mostrarShowdown(List<ResultadoShowdown> resultados) {
+        System.out.println("\n================ RESULTADO DE LA MANO ================");
+        for (ResultadoShowdown r : resultados) {
+            String jugada = (r.getJugadaFormada() != null) ? r.getJugadaFormada().name() : "GANADOR POR ABANDONO";
+            StringBuilder cartasStr = new StringBuilder();
+            for (ICarta c : r.getCartasMostradas()) {
+                cartasStr.append(formatearCartaCorta(c)).append(" ");
+            }
+            System.out.println(" * " + r.getNombreJugador() + " -> " + jugada
+                    + (cartasStr.length() > 0 ? " [" + cartasStr.toString().trim() + "]" : "")
+                    + (r.getFichasGanadas() > 0 ? " | GANÓ +$" + r.getFichasGanadas() : ""));
+        }
+        System.out.println("======================================================");
+    }
+
+    @Override
+    public void mostrarMensaje(String mensaje) {
+        System.out.println("\n[AVISO] " + mensaje);
+    }
+
+    @Override
+    public void mostrarRanking(List<String> top5) {
+        System.out.println("\n--- TOP 5 HISTÓRICO ---");
+        if (top5.isEmpty()) {
+            System.out.println("Sin registros todavía.");
+        } else {
+            for (String linea : top5) {
+                System.out.println(" " + linea);
+            }
+        }
+        System.out.println("-----------------------");
+    }
+
+    @Override
+    public void mostrarFinPartida(IJugador ganador) {
+        estadoActual = EstadoConsola.FIN_PARTIDA;
+        System.out.println("\n**************************************************");
+        System.out.println(" ¡CAMPEÓN DE LA MESA: "
+                + (ganador != null ? ganador.getNombre() + " ($" + ganador.getFichas() + ")" : "") + "!");
+        System.out.println("**************************************************");
     }
 
     private String formatearCartaCorta(ICarta c) {
@@ -249,7 +360,7 @@ public class VistaConsola implements IVista {
             case REY -> "K";
             case REINA -> "Q";
             case JOTA -> "J";
-            default -> String.valueOf(c.getValorNumerico());
+            default -> String.valueOf(c.getValor().getNumero());
         };
         String palo = switch (c.getPalo()) {
             case CORAZONES -> "♥";
@@ -263,52 +374,12 @@ public class VistaConsola implements IVista {
     private String formatearFase(FaseMano fase) {
         return switch (fase) {
             case ESPERANDO_JUGADORES -> "SALA DE ESPERA";
-            case APUESTAS_PRE_DESCARTE -> "1ª RONDA DE APUESTAS";
+            case APUESTAS_PRE_DESCARTE -> "1ª RONDA APUESTAS";
             case DESCARTE -> "DESCARTE";
-            case APUESTAS_POST_DESCARTE -> "2ª RONDA DE APUESTAS";
+            case APUESTAS_POST_DESCARTE -> "2ª RONDA APUESTAS";
             case SHOWDOWN -> "SHOWDOWN";
             case FIN_MANO -> "FIN DE MANO";
             case FIN_PARTIDA -> "FIN DE PARTIDA";
         };
-    }
-
-    @Override
-    public void mostrarShowdown(List<ResultadoShowdown> resultados) {
-        this.estadoActual = EstadoConsola.FIN_MANO;
-        System.out.println("\n*************** RESULTADOS DE LA MANO ***************");
-        for (ResultadoShowdown r : resultados) {
-            String jugada = (r.getJugadaFormada() != null) ? r.getJugadaFormada().name() : "VICTORIA POR ABANDONO";
-            System.out.println(" • " + r.getNombreJugador() + ": " + jugada + " | Ganó: $" + r.getFichasGanadas());
-            if (!r.getCartasMostradas().isEmpty()) {
-                System.out.println("   Cartas: " + r.getCartasMostradas());
-            }
-        }
-        mostrarOpcionesDisponibles();
-    }
-
-    @Override
-    public void mostrarMensaje(String mensaje) {
-        System.out.println("\n[AVISO] " + mensaje);
-        mostrarOpcionesDisponibles();
-    }
-
-    @Override
-    public void mostrarRanking(List<String> top5) {
-        System.out.println("\n=== TOP 5 HISTÓRICO ===");
-        if (top5.isEmpty()) {
-            System.out.println("Todavía no hay victorias registradas.");
-        } else {
-            top5.forEach(System.out::println);
-        }
-        mostrarOpcionesDisponibles();
-    }
-
-    @Override
-    public void mostrarFinPartida(IJugador ganador) {
-        this.estadoActual = EstadoConsola.FIN_PARTIDA;
-        System.out.println("\n==================================================");
-        System.out.println("¡FIN DE LA PARTIDA! GANADOR ABSOLUTO: "
-                + (ganador != null ? ganador.getNombre() + " ($" + ganador.getFichas() + ")" : "Desconocido"));
-        mostrarOpcionesDisponibles();
     }
 }

@@ -179,7 +179,6 @@ public class Partida extends ObservableRemoto implements IPartida {
         }
 
         gestorApuestas.registrarApuesta(jugador, diferencia, false);
-        gestorApuestas.calcularPozos(manejadorJugadores.getJugadores());
         pendientesEnRonda.remove(idJugador);
 
         this.ultimaAccion = jugador.getNombre() + " igualó ($" + diferencia + ").";
@@ -211,7 +210,6 @@ public class Partida extends ObservableRemoto implements IPartida {
         }
 
         gestorApuestas.registrarApuesta(jugador, totalADescontar, true);
-        gestorApuestas.calcularPozos(manejadorJugadores.getJugadores());
 
         this.ultimaAccion = jugador.getNombre()
                 + (apuestaPrevia == 0 ? " apostó $" + montoSubida : " subió $" + montoSubida) + ".";
@@ -244,7 +242,6 @@ public class Partida extends ObservableRemoto implements IPartida {
         boolean superaApuestaActual = nuevaApuestaTotalRonda > apuestaPrevia;
 
         gestorApuestas.registrarApuesta(jugador, fichasApostadas, superaApuestaActual);
-        gestorApuestas.calcularPozos(manejadorJugadores.getJugadores());
 
         this.ultimaAccion = jugador.getNombre() + " fue ALL-IN ($" + fichasApostadas + ").";
 
@@ -575,5 +572,15 @@ public class Partida extends ObservableRemoto implements IPartida {
             return null;
         }
         return evaluador.evaluar(j.getMano()).getTipoJugada();
+    }
+    @Override
+    public List<Integer> getMontosPozos() throws RemoteException {
+        List<Integer> montos = new ArrayList<>();
+        for (Pozo p : gestorApuestas.getPozos()) {
+            if (p.getFichasAcumuladas() > 0) {
+                montos.add(p.getFichasAcumuladas());
+            }
+        }
+        return montos;
     }
 }

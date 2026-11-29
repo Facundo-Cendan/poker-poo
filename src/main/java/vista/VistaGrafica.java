@@ -45,16 +45,16 @@ public class VistaGrafica implements IVista {
     private static final double ALTO_CARTA = 102.0;
     private static final double REDONDEZ_CARTA = 10.0;
 
-    // Coordenadas de los 6 sectores de rivales alrededor de la nueva mesa:
+    // Coordenadas de los 6 sectores de rivales alrededor de la mesa:
     // [0] Abajo-Izquierda, [1] Medio-Izquierda, [2] Arriba-Izquierda,
     // [3] Arriba-Derecha, [4] Medio-Derecha, [5] Abajo-Derecha
     private static final double[][] POS_CARTAS_RIVAL = {
-            {275, 650}, // 0: Abajo-Izquierda
-            {205, 395}, // 1: Medio-Izquierda
-            {390, 210}, // 2: Arriba-Izquierda
-            {1002, 210}, // 3: Arriba-Derecha
-            {1187, 395}, // 4: Medio-Derecha
-            {1117, 650}  // 5: Abajo-Derecha
+            {300, 650},  // 0: Jugador 2 (Abajo-Izquierda)
+            {195, 425},  // 1: Jugador 3 (Medio-Izquierda, centrado entre líneas)
+            {485, 210},  // 2: Jugador 4 (Arriba-Izquierda, centrado en el paño superior)
+            {907, 210},  // 3: Jugador 5 (Arriba-Derecha, centrado en el paño superior)
+            {1197, 425}, // 4: Jugador 6 (Medio-Derecha, centrado entre líneas)
+            {1107, 650}  // 5: Jugador 7 (Abajo-Derecha)
     };
 
     private static final double[][] POS_FICHAS_RIVAL = {
@@ -62,7 +62,7 @@ public class VistaGrafica implements IVista {
             {485, 435}, // 1: Medio-Izquierda
             {520, 330}, // 2: Arriba-Izquierda
             {1090, 330}, // 3: Arriba-Derecha
-            {1125, 435}, // 4: Medio-Derecha
+            {1120, 435}, // 4: Medio-Derecha
             {1165, 585}  // 5: Abajo-Derecha
     };
 
@@ -106,6 +106,9 @@ public class VistaGrafica implements IVista {
 
     @FXML private Label lblFase;
     @FXML private Label lblBote;
+    @FXML private HBox boxBoteUnico;
+    @FXML private VBox contenedorPozosIzquierda;
+    @FXML private VBox contenedorPozosDerecha;
     @FXML private Label lblApuestaRonda;
     @FXML private Label lblLeyEstado;
     @FXML private Label lblUltimaAccion;
@@ -114,7 +117,6 @@ public class VistaGrafica implements IVista {
 
     @FXML private Label lblTurno;
     @FXML private Label lblJugadaPropia;
-    @FXML private Label lblMensajeMesa;
     @FXML private HBox contenedorCartasPropias;
 
     @FXML private HBox panelControlesApuesta;
@@ -231,7 +233,7 @@ public class VistaGrafica implements IVista {
             int monto = Integer.parseInt(txtMontoSubida.getText().trim());
             controlador.apostarOSubir(monto);
         } catch (NumberFormatException e) {
-            lblMensajeMesa.setText("Monto numérico inválido.");
+            mostrarMensaje("Monto numérico inválido.");
         }
     }
 
@@ -255,6 +257,7 @@ public class VistaGrafica implements IVista {
     @Override
     public void mostrarSalaEspera(List<IJugador> jugadores) {
         Platform.runLater(() -> {
+            lblMensajeLobby.setText("");
             panelLobby.setVisible(true);
             panelLobby.setManaged(true);
 
@@ -276,6 +279,7 @@ public class VistaGrafica implements IVista {
     @Override
     public void mostrarMesa(IPartida partida, IJugador miJugador) {
         Platform.runLater(() -> {
+            lblMensajeLobby.setText("");
             this.ultimaPartida = partida;
             this.ultimoMiJugador = miJugador;
 
@@ -310,19 +314,54 @@ public class VistaGrafica implements IVista {
             }
 
             int bote = ultimaPartida.getBoteTotal();
-            lblBote.setText("BOTE: $" + bote);
+            List<Integer> pozos = ultimaPartida.getMontosPozos();
 
+            contenedorPozosIzquierda.getChildren().clear();
+            contenedorPozosDerecha.getChildren().clear();
             contenedorFichasPozo.getChildren().clear();
-            if (bote > 0) {
-                contenedorFichasPozo.getChildren().add(crearPilaFichas(bote, true));
+
+            if (pozos.size() > 1) {
+                // Hay pozos separados por All-In: ocultamos el bote único y los apilamos a izq/der del logo
+                boxBoteUnico.setVisible(false);
+                boxBoteUnico.setManaged(false);
+
+                for (int i = 0; i < pozos.size(); i++) {
+                    String etiqueta = (i == 0 ? "Principal: $" : "Sec. " + i + ": $") + pozos.get(i);
+                    HBox badgePozo = crearBadgePozoLateral(etiqueta, pozos.get(i));
+                    if (i % 2 == 0) {
+                        contenedorPozosIzquierda.getChildren().add(badgePozo);
+                    } else {
+                        contenedorPozosDerecha.getChildren().add(badgePozo);
+                    }
+                }
+            } else {
+                // Un solo pozo: se muestra centrado debajo del logo
+                boxBoteUnico.setVisible(true);
+                boxBoteUnico.setManaged(true);
+                lblBote.setText("BOTE: $" + bote);
+                if (bote > 0) {
+                    contenedorFichasPozo.getChildren().add(crearPilaFichas(bote, true));
+                }
             }
 
             boolean esFinMano = (fase == FaseMano.FIN_MANO);
             btnSiguienteMano.setVisible(esFinMano);
             btnSiguienteMano.setManaged(esFinMano);
         } catch (RemoteException e) {
-            lblMensajeMesa.setText("Error de red: " + e.getMessage());
+            mostrarMensaje("Error de red: " + e.getMessage());
         }
+    }
+
+    private HBox crearBadgePozoLateral(String texto, int monto) {
+        HBox box = new HBox(6);
+        box.setAlignment(Pos.CENTER);
+        box.setStyle("-fx-background-color: rgba(0, 0, 0, 0.80); -fx-padding: 3 10; "
+                + "-fx-background-radius: 12; -fx-border-color: #f1c40f; -fx-border-width: 1.5; -fx-border-radius: 12;");
+
+        Label lbl = new Label(texto);
+        lbl.setStyle("-fx-text-fill: #2ecc71; -fx-font-size: 12px; -fx-font-weight: bold;");
+        box.getChildren().addAll(crearPilaFichas(monto, true), lbl);
+        return box;
     }
 
     private void dibujarSectoresJugadores() {
@@ -414,7 +453,7 @@ public class VistaGrafica implements IVista {
                 }
             }
         } catch (RemoteException e) {
-            lblMensajeMesa.setText("Error al dibujar sectores.");
+            mostrarMensaje("Error al dibujar sectores.");
         }
     }
 
@@ -615,7 +654,7 @@ public class VistaGrafica implements IVista {
             actualizarTextoBotonDescarte();
             dibujarCartasInteractivasPropias();
         } catch (RemoteException e) {
-            lblMensajeMesa.setText("Error al actualizar controles.");
+            mostrarMensaje("Error al actualizar controles.");
         }
     }
 
@@ -701,7 +740,10 @@ public class VistaGrafica implements IVista {
     public void mostrarMensaje(String mensaje) {
         Platform.runLater(() -> {
             lblMensajeLobby.setText(mensaje);
-            lblMensajeMesa.setText(mensaje);
+            if (!panelLobby.isVisible()) {
+                lblUltimaAccion.setStyle("-fx-text-fill: #ff7675; -fx-font-size: 14px; -fx-font-weight: bold;");
+                lblUltimaAccion.setText(mensaje);
+            }
         });
     }
 
