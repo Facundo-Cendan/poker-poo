@@ -1,0 +1,11 @@
+package enums;
+
+public enum FaseMano {
+    ESPERANDO_JUGADORES,
+    APUESTAS_PRE_DESCARTE,
+    DESCARTE,
+    APUESTAS_POST_DESCARTE,
+    SHOWDOWN,
+    FIN_MANO,
+    FIN_PARTIDA
+}

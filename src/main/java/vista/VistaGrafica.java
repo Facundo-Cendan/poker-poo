@@ -1,0 +1,731 @@
+package vista;
+
+import controlador.Controlador;
+import enums.EstadoJugador;
+import enums.FaseMano;
+import enums.Palo;
+import enums.TipoJugada;
+import enums.Valor;
+import java.io.InputStream;
+import java.rmi.RemoteException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import javafx.application.Platform;
+import javafx.fxml.FXML;
+import javafx.geometry.Pos;
+import javafx.scene.Group;
+import javafx.scene.Node;
+import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.TextField;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Pane;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.Circle;
+import javafx.scene.shape.Rectangle;
+import modelo.ICarta;
+import modelo.IJugador;
+import modelo.IPartida;
+import modelo.ResultadoShowdown;
+
+public class VistaGrafica implements IVista {
+    private static final double ANCHO_BASE = 1672.0;
+    private static final double ALTO_BASE = 941.0;
+
+    // Tamaño unificado para TODAS las cartas de la mesa (propias y de rivales)
+    private static final double ANCHO_CARTA = 72.0;
+    private static final double ALTO_CARTA = 102.0;
+    private static final double REDONDEZ_CARTA = 10.0;
+
+    // Coordenadas de los 6 sectores de rivales alrededor de la nueva mesa:
+    // [0] Abajo-Izquierda, [1] Medio-Izquierda, [2] Arriba-Izquierda,
+    // [3] Arriba-Derecha, [4] Medio-Derecha, [5] Abajo-Derecha
+    private static final double[][] POS_CARTAS_RIVAL = {
+            {275, 650}, // 0: Abajo-Izquierda
+            {205, 395}, // 1: Medio-Izquierda
+            {390, 210}, // 2: Arriba-Izquierda
+            {1002, 210}, // 3: Arriba-Derecha
+            {1187, 395}, // 4: Medio-Derecha
+            {1117, 650}  // 5: Abajo-Derecha
+    };
+
+    private static final double[][] POS_FICHAS_RIVAL = {
+            {445, 585}, // 0: Abajo-Izquierda
+            {485, 435}, // 1: Medio-Izquierda
+            {520, 330}, // 2: Arriba-Izquierda
+            {1090, 330}, // 3: Arriba-Derecha
+            {1125, 435}, // 4: Medio-Derecha
+            {1165, 585}  // 5: Abajo-Derecha
+    };
+
+    private static final double[][] POS_BADGE_RIVAL = {
+            {210, 815}, // 0: Borde madera Abajo-Izquierda
+            {28, 415},  // 1: Borde madera Medio-Izquierda
+            {360, 96},  // 2: Borde madera Arriba-Izquierda
+            {1152, 96}, // 3: Borde madera Arriba-Derecha
+            {1484, 415}, // 4: Borde madera Medio-Derecha
+            {1302, 815}  // 5: Borde madera Abajo-Derecha
+    };
+
+    // Coordenadas del jugador local (sector Abajo-Centro)
+    private static final double[] POS_BADGE_LOCAL = {756, 862};
+    private static final double[] POS_FICHAS_LOCAL = {805, 595};
+
+    private Controlador controlador;
+    private final List<Integer> indicesDescarte = new ArrayList<>();
+    private IPartida ultimaPartida;
+    private IJugador ultimoMiJugador;
+    private List<ResultadoShowdown> resultadosActuales = new ArrayList<>();
+
+    private final Map<String, Image> cacheImagenesCartas = new HashMap<>();
+    private Image imagenDorso;
+
+    @FXML private StackPane rootContainer;
+    @FXML private Group grupoEscalado;
+    @FXML private Pane lienzoPrincipal;
+    @FXML private ImageView imgMesa;
+    @FXML private Pane capaSectores;
+
+    @FXML private StackPane panelLobby;
+    @FXML private VBox boxIngreso;
+    @FXML private VBox boxSalaEspera;
+    @FXML private VBox listaJugadoresSala;
+    @FXML private TextField txtNombre;
+    @FXML private TextField txtFichasIniciales;
+    @FXML private CheckBox chkLeyApertura;
+    @FXML private TextField txtApuestaBase;
+    @FXML private Label lblMensajeLobby;
+
+    @FXML private Label lblFase;
+    @FXML private Label lblBote;
+    @FXML private Label lblApuestaRonda;
+    @FXML private Label lblLeyEstado;
+    @FXML private Label lblUltimaAccion;
+    @FXML private HBox contenedorFichasPozo;
+    @FXML private Button btnSiguienteMano;
+
+    @FXML private Label lblTurno;
+    @FXML private Label lblJugadaPropia;
+    @FXML private Label lblMensajeMesa;
+    @FXML private HBox contenedorCartasPropias;
+
+    @FXML private HBox panelControlesApuesta;
+    @FXML private HBox panelControlesDescarte;
+    @FXML private Button btnPasar;
+    @FXML private Button btnIgualar;
+    @FXML private Button btnApostarSubir;
+    @FXML private Button btnAllIn;
+    @FXML private Button btnRetirarse;
+    @FXML private TextField txtMontoSubida;
+    @FXML private Button btnConfirmarDescarte;
+
+    @FXML
+    public void initialize() {
+        rootContainer.widthProperty().addListener((obs, oldV, newV) -> ajustarEscala());
+        rootContainer.heightProperty().addListener((obs, oldV, newV) -> ajustarEscala());
+
+        cargarImagenMesa();
+        cargarImagenesCartas();
+    }
+
+    private void cargarImagenMesa() {
+        InputStream stream = getClass().getResourceAsStream("/imagenes/mesa.png");
+        if (stream == null) {
+            stream = getClass().getResourceAsStream("/imagenes/mesa.jpg");
+        }
+        if (stream != null) {
+            Image img = new Image(stream);
+            if (!img.isError()) {
+                imgMesa.setImage(img);
+            } else {
+                System.err.println("ERROR: La imagen de la mesa tiene un formato no soportado (ej. WebP).");
+            }
+        } else {
+            System.err.println("ERROR: No se encontró /imagenes/mesa.png ni mesa.jpg");
+        }
+    }
+
+    private void cargarImagenesCartas() {
+        for (Palo p : Palo.values()) {
+            for (Valor v : Valor.values()) {
+                String clave = p.name() + "_" + v.name();
+                InputStream is = getClass().getResourceAsStream("/imagenes/cartas/" + clave + ".png");
+                if (is != null) {
+                    Image img = new Image(is);
+                    if (!img.isError()) {
+                        cacheImagenesCartas.put(clave, img);
+                    }
+                }
+            }
+        }
+        InputStream isDorso = getClass().getResourceAsStream("/imagenes/cartas/dorso.png");
+        if (isDorso != null) {
+            Image img = new Image(isDorso);
+            if (!img.isError()) {
+                imagenDorso = img;
+            }
+        }
+    }
+
+    private void ajustarEscala() {
+        double anchoVentana = rootContainer.getWidth();
+        double altoVentana = rootContainer.getHeight();
+        if (anchoVentana <= 0 || altoVentana <= 0) return;
+
+        double escala = Math.min(anchoVentana / ANCHO_BASE, altoVentana / ALTO_BASE);
+        grupoEscalado.setScaleX(escala);
+        grupoEscalado.setScaleY(escala);
+    }
+
+    @Override
+    public void setControlador(Controlador controlador) {
+        this.controlador = controlador;
+    }
+
+    @Override
+    public void iniciar() {
+    }
+
+    @FXML
+    public void onBotonUnirseClick() {
+        String nombre = txtNombre.getText().trim();
+        if (nombre.isEmpty()) {
+            lblMensajeLobby.setText("Ingresa un nombre para sentarte.");
+            return;
+        }
+        try {
+            int fichas = Integer.parseInt(txtFichasIniciales.getText().trim());
+            controlador.unirse(nombre, fichas);
+        } catch (NumberFormatException e) {
+            lblMensajeLobby.setText("Las fichas iniciales deben ser un número válido.");
+        }
+    }
+
+    @FXML
+    public void onBotonIniciarClick() {
+        try {
+            int ante = Integer.parseInt(txtApuestaBase.getText().trim());
+            controlador.configurarPartida(chkLeyApertura.isSelected(), ante);
+            controlador.iniciarPartida();
+        } catch (NumberFormatException e) {
+            lblMensajeLobby.setText("El Ante debe ser un número entero válido.");
+        }
+    }
+
+    @FXML public void onBotonPasarClick() { controlador.pasar(); }
+    @FXML public void onBotonIgualarClick() { controlador.igualar(); }
+    @FXML public void onBotonRetirarseClick() { controlador.retirarse(); }
+    @FXML public void onBotonAllInClick() { controlador.irAllIn(); }
+
+    @FXML
+    public void onBotonApostarSubirClick() {
+        try {
+            int monto = Integer.parseInt(txtMontoSubida.getText().trim());
+            controlador.apostarOSubir(monto);
+        } catch (NumberFormatException e) {
+            lblMensajeMesa.setText("Monto numérico inválido.");
+        }
+    }
+
+    @FXML
+    public void onBotonConfirmarDescarteClick() {
+        controlador.descartar(new ArrayList<>(indicesDescarte));
+        indicesDescarte.clear();
+    }
+
+    @FXML
+    public void onBotonSiguienteManoClick() {
+        resultadosActuales.clear();
+        controlador.continuarSiguienteMano();
+    }
+
+    @FXML
+    public void onBotonRankingClick() {
+        mostrarRanking(controlador.obtenerTop5());
+    }
+
+    @Override
+    public void mostrarSalaEspera(List<IJugador> jugadores) {
+        Platform.runLater(() -> {
+            panelLobby.setVisible(true);
+            panelLobby.setManaged(true);
+
+            boolean yaUnido = (controlador != null && controlador.getIdMiJugador() != null);
+            boxIngreso.setVisible(!yaUnido);
+            boxIngreso.setManaged(!yaUnido);
+            boxSalaEspera.setVisible(yaUnido);
+            boxSalaEspera.setManaged(yaUnido);
+
+            listaJugadoresSala.getChildren().clear();
+            for (IJugador j : jugadores) {
+                Label lbl = new Label("• " + j.getNombre() + " — $" + j.getFichas());
+                lbl.setStyle("-fx-text-fill: white; -fx-font-size: 16px;");
+                listaJugadoresSala.getChildren().add(lbl);
+            }
+        });
+    }
+
+    @Override
+    public void mostrarMesa(IPartida partida, IJugador miJugador) {
+        Platform.runLater(() -> {
+            this.ultimaPartida = partida;
+            this.ultimoMiJugador = miJugador;
+
+            try {
+                FaseMano fase = partida.getFaseActual();
+                if (fase != FaseMano.FIN_MANO && fase != FaseMano.FIN_PARTIDA && fase != FaseMano.SHOWDOWN) {
+                    this.resultadosActuales.clear();
+                }
+            } catch (RemoteException ignored) {
+            }
+
+            panelLobby.setVisible(false);
+            panelLobby.setManaged(false);
+
+            dibujarBarraSuperiorYCentro();
+            dibujarSectoresJugadores();
+            dibujarPanelPropio();
+        });
+    }
+
+    private void dibujarBarraSuperiorYCentro() {
+        try {
+            FaseMano fase = ultimaPartida.getFaseActual();
+            lblFase.setText(formatearFase(fase));
+            lblApuestaRonda.setText("Apuesta ronda: $" + ultimaPartida.getApuestaActual());
+            lblUltimaAccion.setText(ultimaPartida.getUltimaAccion());
+
+            if (ultimaPartida.isConLeyApertura()) {
+                lblLeyEstado.setText(ultimaPartida.isMesaAbierta() ? "Mesa Abierta" : "Abre con J-J+");
+            } else {
+                lblLeyEstado.setText("Sin Ley Apertura");
+            }
+
+            int bote = ultimaPartida.getBoteTotal();
+            lblBote.setText("BOTE: $" + bote);
+
+            contenedorFichasPozo.getChildren().clear();
+            if (bote > 0) {
+                contenedorFichasPozo.getChildren().add(crearPilaFichas(bote, true));
+            }
+
+            boolean esFinMano = (fase == FaseMano.FIN_MANO);
+            btnSiguienteMano.setVisible(esFinMano);
+            btnSiguienteMano.setManaged(esFinMano);
+        } catch (RemoteException e) {
+            lblMensajeMesa.setText("Error de red: " + e.getMessage());
+        }
+    }
+
+    private void dibujarSectoresJugadores() {
+        capaSectores.getChildren().clear();
+        try {
+            List<IJugador> todos = ultimaPartida.getJugadores();
+            if (todos.isEmpty()) return;
+
+            Map<String, ResultadoShowdown> mapaShowdown = new HashMap<>();
+            for (ResultadoShowdown r : resultadosActuales) {
+                mapaShowdown.put(r.getNombreJugador(), r);
+            }
+
+            IJugador turnoActual = ultimaPartida.getJugadorTurno();
+            FaseMano fase = ultimaPartida.getFaseActual();
+            boolean mostrarCartasEnMesa = !mapaShowdown.isEmpty()
+                    || fase == FaseMano.FIN_MANO || fase == FaseMano.FIN_PARTIDA;
+
+            // 1. Dibujar recuadro y fichas del jugador local en el sector Abajo-Centro
+            if (ultimoMiJugador != null) {
+                IJugador localActualizado = todos.stream()
+                        .filter(j -> j.getId().equals(ultimoMiJugador.getId()))
+                        .findFirst()
+                        .orElse(ultimoMiJugador);
+                this.ultimoMiJugador = localActualizado;
+
+                boolean esTurnoLocal = (turnoActual != null && turnoActual.getId().equals(localActualizado.getId()) && !mostrarCartasEnMesa);
+                VBox badgeLocal = crearRecuadroJugador(localActualizado, esTurnoLocal, mapaShowdown.get(localActualizado.getNombre()));
+                badgeLocal.setLayoutX(POS_BADGE_LOCAL[0]);
+                badgeLocal.setLayoutY(POS_BADGE_LOCAL[1]);
+                capaSectores.getChildren().add(badgeLocal);
+
+                if (localActualizado.getApuestaEnRonda() > 0) {
+                    Node fichasLocal = crearPilaFichas(localActualizado.getApuestaEnRonda(), false);
+                    fichasLocal.setLayoutX(POS_FICHAS_LOCAL[0]);
+                    fichasLocal.setLayoutY(POS_FICHAS_LOCAL[1]);
+                    capaSectores.getChildren().add(fichasLocal);
+                }
+            }
+
+            // 2. Ordenar los rivales manteniendo el orden de turno relativo al jugador local
+            int indiceLocal = 0;
+            if (ultimoMiJugador != null) {
+                for (int i = 0; i < todos.size(); i++) {
+                    if (todos.get(i).getId().equals(ultimoMiJugador.getId())) {
+                        indiceLocal = i;
+                        break;
+                    }
+                }
+            }
+
+            List<IJugador> rivales = new ArrayList<>();
+            for (int i = 1; i < todos.size(); i++) {
+                rivales.add(todos.get((indiceLocal + i) % todos.size()));
+            }
+
+            // Distribuir hasta 6 rivales en los 6 sectores disponibles alrededor de la mesa
+            int cantRivales = Math.min(rivales.size(), 6);
+            for (int asiento = 0; asiento < cantRivales; asiento++) {
+                IJugador rival = rivales.get(asiento);
+                boolean esTurno = (turnoActual != null && turnoActual.getId().equals(rival.getId()) && !mostrarCartasEnMesa);
+
+                // Recuadro en el borde de madera
+                VBox badge = crearRecuadroJugador(rival, esTurno, mapaShowdown.get(rival.getNombre()));
+                badge.setLayoutX(POS_BADGE_RIVAL[asiento][0]);
+                badge.setLayoutY(POS_BADGE_RIVAL[asiento][1]);
+                capaSectores.getChildren().add(badge);
+
+                // Fichas apostadas en la ronda dentro de su sector del paño verde
+                if (rival.getApuestaEnRonda() > 0) {
+                    Node fichasRonda = crearPilaFichas(rival.getApuestaEnRonda(), false);
+                    fichasRonda.setLayoutX(POS_FICHAS_RIVAL[asiento][0]);
+                    fichasRonda.setLayoutY(POS_FICHAS_RIVAL[asiento][1]);
+                    capaSectores.getChildren().add(fichasRonda);
+                }
+
+                // Cartas en su sector (mismo tamaño 72x102 px que las cartas propias)
+                ResultadoShowdown resShowdown = mapaShowdown.get(rival.getNombre());
+                if (mostrarCartasEnMesa && resShowdown != null && !resShowdown.getCartasMostradas().isEmpty()) {
+                    HBox cartasAbiertas = crearAbanicoCartasSector(resShowdown.getCartasMostradas(), true);
+                    cartasAbiertas.setLayoutX(POS_CARTAS_RIVAL[asiento][0]);
+                    cartasAbiertas.setLayoutY(POS_CARTAS_RIVAL[asiento][1]);
+                    capaSectores.getChildren().add(cartasAbiertas);
+                } else if (rival.getEstado() == EstadoJugador.ACTIVO || rival.getEstado() == EstadoJugador.ALL_IN) {
+                    HBox cartasTapadas = crearAbanicoCartasSector(rival.getMano(), false);
+                    cartasTapadas.setLayoutX(POS_CARTAS_RIVAL[asiento][0]);
+                    cartasTapadas.setLayoutY(POS_CARTAS_RIVAL[asiento][1]);
+                    capaSectores.getChildren().add(cartasTapadas);
+                }
+            }
+        } catch (RemoteException e) {
+            lblMensajeMesa.setText("Error al dibujar sectores.");
+        }
+    }
+
+    private VBox crearRecuadroJugador(IJugador jugador, boolean esTurno, ResultadoShowdown resultado) {
+        VBox box = new VBox(2);
+        box.setAlignment(Pos.CENTER);
+        box.setPrefWidth(160);
+
+        boolean retirado = (jugador.getEstado() == EstadoJugador.RETIRADO || jugador.getEstado() == EstadoJugador.ELIMINADO);
+        String borde = esTurno ? "#f1c40f" : (retirado ? "#555555" : "#2ecc71");
+        String fondo = esTurno ? "rgba(35, 55, 25, 0.94)" : "rgba(12, 16, 15, 0.90)";
+
+        box.setStyle("-fx-background-color: " + fondo + "; -fx-border-color: " + borde + ";"
+                + "-fx-border-width: 2; -fx-background-radius: 10; -fx-border-radius: 10; -fx-padding: 4 10;");
+
+        Label lblNombre = new Label(jugador.getNombre());
+        lblNombre.setStyle("-fx-text-fill: " + (retirado ? "#95a5a6" : "#f1c40f") + "; -fx-font-weight: bold; -fx-font-size: 13px;");
+
+        Label lblFichas = new Label("$" + jugador.getFichas());
+        lblFichas.setStyle("-fx-text-fill: white; -fx-font-weight: bold; -fx-font-size: 14px;");
+
+        String textoSub;
+        String colorSub;
+        if (resultado != null) {
+            String jugada = (resultado.getJugadaFormada() != null) ? resultado.getJugadaFormada().name() : "GANADOR";
+            textoSub = resultado.getFichasGanadas() > 0
+                    ? jugada + " (+$" + resultado.getFichasGanadas() + ")"
+                    : jugada;
+            colorSub = resultado.getFichasGanadas() > 0 ? "#2ecc71" : "#bdc3c7";
+        } else if (retirado) {
+            textoSub = jugador.getEstado().name();
+            colorSub = "#e74c3c";
+        } else if (jugador.getUltimaAccion() != null && !jugador.getUltimaAccion().isEmpty()) {
+            textoSub = jugador.getUltimaAccion();
+            colorSub = "#74b9ff";
+        } else {
+            textoSub = jugador.getEstado().name();
+            colorSub = "#a3e4d7";
+        }
+
+        Label lblEstado = new Label(textoSub);
+        lblEstado.setStyle("-fx-text-fill: " + colorSub + "; -fx-font-size: 11px; -fx-font-weight: bold;");
+
+        box.getChildren().addAll(lblNombre, lblFichas, lblEstado);
+        return box;
+    }
+
+    private HBox crearAbanicoCartasSector(List<ICarta> cartas, boolean bocaArriba) {
+        // Superposición de -20px para que las 5 cartas de 72x102 px entren completas dentro de cada sector
+        HBox fila = new HBox(-20);
+        fila.setAlignment(Pos.CENTER);
+        for (ICarta c : cartas) {
+            fila.getChildren().add(bocaArriba ? crearNaipeVisual(c, false) : crearDorsoVisual());
+        }
+        return fila;
+    }
+
+    private Node crearNaipeVisual(ICarta carta, boolean seleccionada) {
+        String clave = carta.getPalo().name() + "_" + carta.getValor().name();
+        Image img = cacheImagenesCartas.get(clave);
+
+        StackPane contenedor = new StackPane();
+        contenedor.setPrefSize(ANCHO_CARTA, ALTO_CARTA);
+        contenedor.setMaxSize(ANCHO_CARTA, ALTO_CARTA);
+
+        if (img != null) {
+            ImageView iv = new ImageView(img);
+            iv.setFitWidth(ANCHO_CARTA);
+            iv.setFitHeight(ALTO_CARTA);
+            iv.setPreserveRatio(false);
+            iv.setSmooth(true);
+
+            Rectangle clip = new Rectangle(ANCHO_CARTA, ALTO_CARTA);
+            clip.setArcWidth(REDONDEZ_CARTA);
+            clip.setArcHeight(REDONDEZ_CARTA);
+            iv.setClip(clip);
+
+            contenedor.getChildren().add(iv);
+            if (seleccionada) {
+                contenedor.setStyle("-fx-border-color: #e67e22; -fx-border-width: 3; -fx-border-radius: 6; -fx-translate-y: -12;");
+            }
+            return contenedor;
+        }
+
+        // Respaldo vectorial en caso de faltar algún archivo PNG
+        VBox fallback = new VBox(4);
+        fallback.setAlignment(Pos.CENTER);
+        fallback.setPrefSize(ANCHO_CARTA, ALTO_CARTA);
+        boolean esRoja = (carta.getPalo() == Palo.CORAZONES || carta.getPalo() == Palo.DIAMANTES);
+        String colorTexto = esRoja ? "#c0392b" : "#1e272e";
+        String borde = seleccionada ? "#e67e22" : "#bdc3c7";
+        String translate = seleccionada ? "-fx-translate-y: -12;" : "";
+
+        fallback.setStyle("-fx-background-color: white; -fx-background-radius: 8; -fx-border-radius: 8;"
+                + "-fx-border-color: " + borde + "; -fx-border-width: " + (seleccionada ? "3;" : "1.5;") + translate);
+
+        Label lblValor = new Label(formatearValor(carta.getValor()));
+        lblValor.setStyle("-fx-text-fill: " + colorTexto + "; -fx-font-size: 18px; -fx-font-weight: bold;");
+        Label lblPalo = new Label(formatearPalo(carta.getPalo()));
+        lblPalo.setStyle("-fx-text-fill: " + colorTexto + "; -fx-font-size: 24px;");
+
+        fallback.getChildren().addAll(lblValor, lblPalo);
+        return fallback;
+    }
+
+    private Node crearDorsoVisual() {
+        StackPane contenedor = new StackPane();
+        contenedor.setPrefSize(ANCHO_CARTA, ALTO_CARTA);
+        contenedor.setMaxSize(ANCHO_CARTA, ALTO_CARTA);
+
+        if (imagenDorso != null) {
+            ImageView iv = new ImageView(imagenDorso);
+            iv.setFitWidth(ANCHO_CARTA);
+            iv.setFitHeight(ALTO_CARTA);
+            iv.setPreserveRatio(false);
+            iv.setSmooth(true);
+
+            Rectangle clip = new Rectangle(ANCHO_CARTA, ALTO_CARTA);
+            clip.setArcWidth(REDONDEZ_CARTA);
+            clip.setArcHeight(REDONDEZ_CARTA);
+            iv.setClip(clip);
+
+            contenedor.getChildren().add(iv);
+            return contenedor;
+        }
+
+        contenedor.setStyle("-fx-background-color: #8e1b1b; -fx-background-radius: 8; -fx-border-radius: 8;"
+                + "-fx-border-color: white; -fx-border-width: 1.5;");
+        return contenedor;
+    }
+
+    private HBox crearPilaFichas(int monto, boolean esPozoCentral) {
+        HBox contenedor = new HBox(5);
+        contenedor.setAlignment(Pos.CENTER);
+
+        StackPane ficha = new StackPane();
+        Circle circulo = new Circle(esPozoCentral ? 15 : 13);
+        circulo.setFill(monto >= 100 ? Color.web("#2c3e50") : (monto >= 30 ? Color.web("#c0392b") : Color.web("#2980b9")));
+        circulo.setStroke(Color.WHITE);
+        circulo.setStrokeWidth(2);
+        ficha.getChildren().add(circulo);
+
+        if (!esPozoCentral) {
+            Label lblMonto = new Label("$" + monto);
+            lblMonto.setStyle("-fx-background-color: rgba(0,0,0,0.75); -fx-text-fill: #f1c40f; -fx-font-size: 12px;"
+                    + "-fx-font-weight: bold; -fx-padding: 1 6; -fx-background-radius: 8;");
+            contenedor.getChildren().addAll(ficha, lblMonto);
+        } else {
+            contenedor.getChildren().add(ficha);
+        }
+        return contenedor;
+    }
+
+    private void dibujarPanelPropio() {
+        try {
+            FaseMano fase = ultimaPartida.getFaseActual();
+            boolean esMiTurno = controlador.esMiTurno();
+            IJugador turno = ultimaPartida.getJugadorTurno();
+
+            if (fase == FaseMano.FIN_MANO || fase == FaseMano.FIN_PARTIDA) {
+                lblTurno.setText("Mano finalizada");
+            } else if (turno != null) {
+                lblTurno.setText(esMiTurno ? "¡ES TU TURNO!" : "Turno de: " + turno.getNombre());
+            }
+
+            if (ultimoMiJugador != null && ultimoMiJugador.getMano().size() == 5) {
+                TipoJugada jugada = ultimaPartida.getJugadaActual(ultimoMiJugador.getId());
+                lblJugadaPropia.setText(jugada != null ? "Tu mano: " + jugada.name() : "");
+            } else {
+                lblJugadaPropia.setText("");
+            }
+
+            boolean enApuestas = (fase == FaseMano.APUESTAS_PRE_DESCARTE || fase == FaseMano.APUESTAS_POST_DESCARTE);
+            boolean enDescarte = (fase == FaseMano.DESCARTE);
+
+            panelControlesApuesta.setVisible(enApuestas);
+            panelControlesApuesta.setManaged(enApuestas);
+            btnPasar.setDisable(!esMiTurno);
+            btnIgualar.setDisable(!esMiTurno);
+            btnApostarSubir.setDisable(!esMiTurno);
+            btnAllIn.setDisable(!esMiTurno);
+            btnRetirarse.setDisable(!esMiTurno);
+
+            if (enApuestas && esMiTurno && ultimoMiJugador != null) {
+                int faltante = Math.max(0, ultimaPartida.getApuestaActual() - ultimoMiJugador.getApuestaEnRonda());
+                btnIgualar.setText(faltante > 0 ? "Igualar ($" + faltante + ")" : "Igualar");
+                btnIgualar.setDisable(faltante == 0);
+                btnPasar.setDisable(faltante > 0);
+            }
+
+            panelControlesDescarte.setVisible(enDescarte);
+            panelControlesDescarte.setManaged(enDescarte);
+            btnConfirmarDescarte.setDisable(!esMiTurno);
+
+            if (!enDescarte) {
+                indicesDescarte.clear();
+            }
+            actualizarTextoBotonDescarte();
+            dibujarCartasInteractivasPropias();
+        } catch (RemoteException e) {
+            lblMensajeMesa.setText("Error al actualizar controles.");
+        }
+    }
+
+    private void dibujarCartasInteractivasPropias() {
+        contenedorCartasPropias.getChildren().clear();
+        if (ultimoMiJugador == null) return;
+
+        List<ICarta> mano = ultimoMiJugador.getMano();
+        for (int i = 0; i < mano.size(); i++) {
+            final int indice = i;
+            ICarta carta = mano.get(i);
+            boolean seleccionada = indicesDescarte.contains(indice);
+
+            Node naipe = crearNaipeVisual(carta, seleccionada);
+            naipe.setStyle(naipe.getStyle() + "-fx-cursor: hand;");
+            naipe.setOnMouseClicked(e -> {
+                try {
+                    if (ultimaPartida.getFaseActual() == FaseMano.DESCARTE && controlador.esMiTurno()) {
+                        if (indicesDescarte.contains(indice)) {
+                            indicesDescarte.remove(Integer.valueOf(indice));
+                        } else {
+                            indicesDescarte.add(indice);
+                        }
+                        actualizarTextoBotonDescarte();
+                        dibujarCartasInteractivasPropias();
+                    }
+                } catch (RemoteException ignored) {
+                }
+            });
+            contenedorCartasPropias.getChildren().add(naipe);
+        }
+    }
+
+    private void actualizarTextoBotonDescarte() {
+        int cant = indicesDescarte.size();
+        btnConfirmarDescarte.setText(cant == 0
+                ? "Servido (No descartar)"
+                : "Descartar " + cant + (cant == 1 ? " carta" : " cartas"));
+    }
+
+    private String formatearValor(Valor v) {
+        return switch (v) {
+            case AS -> "A";
+            case REY -> "K";
+            case REINA -> "Q";
+            case JOTA -> "J";
+            default -> String.valueOf(v.getNumero());
+        };
+    }
+
+    private String formatearPalo(Palo p) {
+        return switch (p) {
+            case CORAZONES -> "♥";
+            case DIAMANTES -> "♦";
+            case TREBOLES -> "♣";
+            case PICAS -> "♠";
+        };
+    }
+
+    private String formatearFase(FaseMano fase) {
+        return switch (fase) {
+            case ESPERANDO_JUGADORES -> "SALA DE ESPERA";
+            case APUESTAS_PRE_DESCARTE -> "1ª RONDA APUESTAS";
+            case DESCARTE -> "DESCARTE";
+            case APUESTAS_POST_DESCARTE -> "2ª RONDA APUESTAS";
+            case SHOWDOWN -> "SHOWDOWN";
+            case FIN_MANO -> "FIN DE MANO";
+            case FIN_PARTIDA -> "FIN DE PARTIDA";
+        };
+    }
+
+    @Override
+    public void mostrarShowdown(List<ResultadoShowdown> resultados) {
+        Platform.runLater(() -> {
+            this.resultadosActuales = new ArrayList<>(resultados);
+            dibujarBarraSuperiorYCentro();
+            dibujarSectoresJugadores();
+            dibujarPanelPropio();
+        });
+    }
+
+    @Override
+    public void mostrarMensaje(String mensaje) {
+        Platform.runLater(() -> {
+            lblMensajeLobby.setText(mensaje);
+            lblMensajeMesa.setText(mensaje);
+        });
+    }
+
+    @Override
+    public void mostrarRanking(List<String> top5) {
+        Platform.runLater(() -> {
+            String contenido = top5.isEmpty()
+                    ? "Todavía no hay victorias registradas en ranking.dat."
+                    : String.join("\n", top5);
+            Alert alert = new Alert(Alert.AlertType.INFORMATION);
+            alert.setTitle("Top 5 Histórico");
+            alert.setHeaderText("Mejores Jugadores de Póker");
+            alert.setContentText(contenido);
+            alert.showAndWait();
+        });
+    }
+
+    @Override
+    public void mostrarFinPartida(IJugador ganador) {
+        Platform.runLater(() -> {
+            lblTurno.setText("¡CAMPEÓN DE LA MESA: "
+                    + (ganador != null ? ganador.getNombre() + " ($" + ganador.getFichas() + ")" : "") + "!");
+            btnSiguienteMano.setVisible(false);
+            btnSiguienteMano.setManaged(false);
+        });
+    }
+}

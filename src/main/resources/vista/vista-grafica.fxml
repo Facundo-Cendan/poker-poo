@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.Group?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.CheckBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.image.ImageView?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Pane?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+
+<StackPane fx:id="rootContainer" style="-fx-background-color: #141414;" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1" fx:controller="vista.VistaGrafica">
+
+    <Group fx:id="grupoEscalado">
+        <Pane fx:id="lienzoPrincipal" prefHeight="941.0" prefWidth="1672.0">
+
+            <!-- FONDO DE LA MESA -->
+            <ImageView fx:id="imgMesa" fitHeight="941.0" fitWidth="1672.0" pickOnBounds="true" preserveRatio="false"/>
+
+            <!-- BARRA SUPERIOR EN EL FONDO OSCURO (SOBRE EL BORDE DE MADERA) -->
+            <HBox alignment="CENTER" layoutX="180.0" layoutY="16.0" prefHeight="58.0" prefWidth="1312.0" spacing="20.0" style="-fx-background-color: rgba(15, 15, 15, 0.78); -fx-background-radius: 12; -fx-border-color: #6e4726; -fx-border-width: 1.5; -fx-border-radius: 12;">
+                <Label fx:id="lblFase" style="-fx-text-fill: #f1c40f; -fx-font-size: 16px; -fx-font-weight: bold;" text="SALA DE ESPERA"/>
+                <Label style="-fx-text-fill: #7f8c8d;" text="|"/>
+                <Label fx:id="lblApuestaRonda" style="-fx-text-fill: white; -fx-font-size: 15px; -fx-font-weight: bold;" text="Apuesta ronda: $0"/>
+                <Label style="-fx-text-fill: #7f8c8d;" text="|"/>
+                <Label fx:id="lblLeyEstado" style="-fx-text-fill: #74b9ff; -fx-font-size: 14px; -fx-font-weight: bold;" text=""/>
+                <Label style="-fx-text-fill: #7f8c8d;" text="|"/>
+                <Label fx:id="lblUltimaAccion" maxWidth="420.0" style="-fx-text-fill: #ffeaa7; -fx-font-size: 14px;" text="Esperando jugadores..."/>
+                <Button onAction="#onBotonRankingClick" style="-fx-background-color: #2c3e50; -fx-text-fill: #f1c40f; -fx-font-weight: bold; -fx-background-radius: 8; -fx-cursor: hand;" text="Top 5"/>
+            </HBox>
+
+            <!-- CAPA DINÁMICA DE LOS 6 SECTORES DE RIVALES + RECUADROS EN BORDE DE MADERA -->
+            <Pane fx:id="capaSectores" prefHeight="941.0" prefWidth="1672.0"/>
+
+            <!-- CENTRO DE LA MESA (DEBAJO DEL LOGO POKER): POZO TOTAL Y BOTÓN SIGUIENTE MANO -->
+            <VBox alignment="CENTER" layoutX="676.0" layoutY="515.0" prefWidth="320.0" spacing="5.0">
+                <HBox alignment="CENTER" spacing="8.0">
+                    <HBox fx:id="contenedorFichasPozo" alignment="CENTER"/>
+                    <Label fx:id="lblBote" style="-fx-background-color: rgba(0,0,0,0.75); -fx-text-fill: #2ecc71; -fx-font-size: 19px; -fx-font-weight: bold; -fx-padding: 3 16; -fx-background-radius: 14; -fx-border-color: #f1c40f; -fx-border-radius: 14;" text="BOTE: $0"/>
+                </HBox>
+                <Button fx:id="btnSiguienteMano" managed="false" onAction="#onBotonSiguienteManoClick" style="-fx-background-color: #e67e22; -fx-text-fill: white; -fx-font-size: 15px; -fx-font-weight: bold; -fx-padding: 7 20; -fx-background-radius: 10; -fx-cursor: hand;" text="Siguiente Mano ▶" visible="false"/>
+            </VBox>
+
+            <!-- SECTOR INFERIOR CENTRAL: TUS 5 CARTAS + CONTROLES -->
+            <VBox fx:id="panelControlJugador" alignment="CENTER" layoutX="566.0" layoutY="632.0" prefWidth="540.0" spacing="6.0">
+                <HBox alignment="CENTER" spacing="10.0">
+                    <Label fx:id="lblTurno" style="-fx-background-color: rgba(0,0,0,0.75); -fx-text-fill: #f1c40f; -fx-font-size: 13px; -fx-font-weight: bold; -fx-padding: 2 10; -fx-background-radius: 8;" text=""/>
+                    <Label fx:id="lblJugadaPropia" style="-fx-background-color: rgba(15, 52, 96, 0.88); -fx-text-fill: #74b9ff; -fx-font-size: 13px; -fx-font-weight: bold; -fx-padding: 2 10; -fx-background-radius: 8;" text=""/>
+                </HBox>
+
+                <!-- 5 cartas interactivas del jugador local (72x102 px, idénticas a las de los rivales) -->
+                <HBox fx:id="contenedorCartasPropias" alignment="CENTER" prefHeight="114.0" spacing="8.0"/>
+
+                <!-- Botones de Apuesta -->
+                <HBox fx:id="panelControlesApuesta" alignment="CENTER" spacing="6.0" style="-fx-background-color: rgba(12, 14, 13, 0.88); -fx-padding: 6 12; -fx-background-radius: 10; -fx-border-color: #6e4726; -fx-border-radius: 10;">
+                    <Button fx:id="btnPasar" onAction="#onBotonPasarClick" style="-fx-background-color: #2980b9; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand;" text="Pasar"/>
+                    <Button fx:id="btnIgualar" onAction="#onBotonIgualarClick" style="-fx-background-color: #27ae60; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand;" text="Igualar"/>
+                    <TextField fx:id="txtMontoSubida" prefWidth="58.0" text="20"/>
+                    <Button fx:id="btnApostarSubir" onAction="#onBotonApostarSubirClick" style="-fx-background-color: #f39c12; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand;" text="Apostar"/>
+                    <Button fx:id="btnAllIn" onAction="#onBotonAllInClick" style="-fx-background-color: #8e44ad; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand;" text="All-In"/>
+                    <Button fx:id="btnRetirarse" onAction="#onBotonRetirarseClick" style="-fx-background-color: #c0392b; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand;" text="Retirarse"/>
+                </HBox>
+
+                <!-- Botón de Descarte -->
+                <HBox fx:id="panelControlesDescarte" alignment="CENTER" managed="false" spacing="10.0" style="-fx-background-color: rgba(12, 14, 13, 0.88); -fx-padding: 6 14; -fx-background-radius: 10;" visible="false">
+                    <Button fx:id="btnConfirmarDescarte" onAction="#onBotonConfirmarDescarteClick" style="-fx-background-color: #e67e22; -fx-text-fill: white; -fx-font-weight: bold; -fx-font-size: 14px; -fx-cursor: hand;" text="Servido (No descartar)"/>
+                </HBox>
+
+                <Label fx:id="lblMensajeMesa" style="-fx-text-fill: #ff7675; -fx-font-size: 12px; -fx-font-weight: bold; -fx-background-color: rgba(0,0,0,0.65); -fx-padding: 2 8; -fx-background-radius: 6;" text=""/>
+            </VBox>
+
+            <!-- OVERLAY DE LOBBY / SALA DE ESPERA -->
+            <StackPane fx:id="panelLobby" prefHeight="941.0" prefWidth="1672.0" style="-fx-background-color: rgba(10, 12, 11, 0.88);">
+                <VBox alignment="CENTER" maxHeight="520.0" maxWidth="540.0" spacing="18.0" style="-fx-background-color: #1b1e1c; -fx-border-color: #d4af37; -fx-border-width: 2; -fx-background-radius: 16; -fx-border-radius: 16; -fx-padding: 32;">
+                    <Label style="-fx-text-fill: #f1c40f; -fx-font-size: 32px; -fx-font-weight: bold;" text="PÓKER CERRADO FOURNIER"/>
+
+                    <VBox fx:id="boxIngreso" alignment="CENTER" spacing="12.0">
+                        <TextField fx:id="txtNombre" promptText="Ingresa tu nombre" style="-fx-font-size: 15px;"/>
+                        <HBox alignment="CENTER" spacing="10.0">
+                            <Label style="-fx-text-fill: white; -fx-font-size: 14px;" text="Fichas iniciales:"/>
+                            <TextField fx:id="txtFichasIniciales" prefWidth="110.0" text="1000"/>
+                        </HBox>
+                        <Button maxWidth="Infinity" onAction="#onBotonUnirseClick" style="-fx-background-color: #27ae60; -fx-text-fill: white; -fx-font-weight: bold; -fx-font-size: 15px; -fx-padding: 10; -fx-cursor: hand;" text="Sentarse en la Mesa"/>
+                    </VBox>
+
+                    <VBox fx:id="boxSalaEspera" alignment="CENTER" managed="false" spacing="12.0" visible="false">
+                        <Label style="-fx-text-fill: #f1c40f; -fx-font-size: 18px; -fx-font-weight: bold;" text="Jugadores en Mesa (2 a 7)"/>
+                        <VBox fx:id="listaJugadoresSala" alignment="CENTER" spacing="6.0"/>
+                        <HBox alignment="CENTER" spacing="15.0">
+                            <CheckBox fx:id="chkLeyApertura" selected="true" style="-fx-text-fill: white;" text="Ley de Apertura (Par de J+)"/>
+                            <Label style="-fx-text-fill: white;" text="Ante ($):"/>
+                            <TextField fx:id="txtApuestaBase" prefWidth="70.0" text="10"/>
+                        </HBox>
+                        <Button maxWidth="Infinity" onAction="#onBotonIniciarClick" style="-fx-background-color: #e67e22; -fx-text-fill: white; -fx-font-weight: bold; -fx-font-size: 15px; -fx-padding: 10; -fx-cursor: hand;" text="Iniciar Partida"/>
+                    </VBox>
+
+                    <Button onAction="#onBotonRankingClick" style="-fx-background-color: #2c3e50; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand;" text="Ver Top 5 Histórico"/>
+                    <Label fx:id="lblMensajeLobby" style="-fx-text-fill: #ff7675; -fx-font-size: 14px; -fx-font-weight: bold;" text=""/>
+                </VBox>
+            </StackPane>
+
+        </Pane>
+    </Group>
+</StackPane>
