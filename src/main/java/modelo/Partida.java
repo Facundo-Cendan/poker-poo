@@ -381,11 +381,12 @@ public class Partida extends ObservableRemoto implements IPartida {
         ganador.sumarFichas(bote);
         ranking.registrarVictoria(ganador.getNombre(), bote);
 
-        ultimosResultados = List.of(new ResultadoShowdown(
+        ultimosResultados = new ArrayList<>();
+        ultimosResultados.add(new ResultadoShowdown(
                 ganador.getNombre(),
                 null,
                 bote,
-                Collections.emptyList()
+                new ArrayList<>()
         ));
 
         cerrarMano();

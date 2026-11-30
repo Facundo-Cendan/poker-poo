@@ -72,7 +72,11 @@ public class GestorApuestas {
 
             if (fichasNivel > 0) {
                 if (!elegibles.isEmpty()) {
-                    pozos.add(new Pozo(fichasNivel, elegibles));
+                    if (!pozos.isEmpty() && pozos.get(pozos.size() - 1).getJugadoresElegibles().equals(elegibles)) {
+                        pozos.get(pozos.size() - 1).agregarFichas(fichasNivel);
+                    } else {
+                        pozos.add(new Pozo(fichasNivel, elegibles));
+                    }
                 } else if (!pozos.isEmpty()) {
                     pozos.get(pozos.size() - 1).agregarFichas(fichasNivel);
                 }

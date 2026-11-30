@@ -217,6 +217,9 @@ public class Controlador implements IControladorRemoto {
         while (causa.getCause() != null) {
             causa = causa.getCause();
         }
-        return causa.getMessage() != null ? causa.getMessage() : e.getMessage();
+        if (causa.getMessage() != null && !causa.getMessage().isBlank()) {
+            return causa.getMessage();
+        }
+        return causa.getClass().getSimpleName();
     }
 }

@@ -12,4 +12,5 @@ module ar.edu.unlu.poker {
     exports serializacion;
 
     opens vista to javafx.fxml;
+    opens modelo;
 }

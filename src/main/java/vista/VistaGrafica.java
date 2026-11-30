@@ -42,9 +42,9 @@ public class VistaGrafica implements IVista {
     private static final double ALTO_BASE = 941.0;
 
     // Tamaño unificado para TODAS las cartas de la mesa (propias y de rivales)
-    private static final double ANCHO_CARTA = 72.0;
-    private static final double ALTO_CARTA = 102.0;
-    private static final double REDONDEZ_CARTA = 10.0;
+    private static final double ANCHO_CARTA = 74.0;
+    private static final double ALTO_CARTA = 103.0;
+    private static final double REDONDEZ_CARTA = 14.0;
 
     // Coordenadas de los 6 sectores de rivales alrededor de la mesa:
     // [0] Abajo-Izquierda, [1] Medio-Izquierda, [2] Arriba-Izquierda,
@@ -87,6 +87,7 @@ public class VistaGrafica implements IVista {
     private List<ResultadoShowdown> resultadosActuales = new ArrayList<>();
 
     private final Map<String, Image> cacheImagenesCartas = new HashMap<>();
+    private final Map<String, Image> cacheImagenesFichas = new HashMap<>();
     private Image imagenDorso;
 
     @FXML private StackPane rootContainer;
@@ -138,6 +139,7 @@ public class VistaGrafica implements IVista {
 
         cargarImagenMesa();
         cargarImagenesCartas();
+        cargarImagenesFichas();
     }
 
     private void cargarImagenMesa() {
@@ -158,12 +160,15 @@ public class VistaGrafica implements IVista {
     }
 
     private void cargarImagenesCartas() {
+        double anchoCarga = ANCHO_CARTA * 2;
+        double altoCarga = ALTO_CARTA * 2;
+
         for (Palo p : Palo.values()) {
             for (Valor v : Valor.values()) {
                 String clave = p.name() + "_" + v.name();
                 InputStream is = getClass().getResourceAsStream("/imagenes/cartas/" + clave + ".png");
                 if (is != null) {
-                    Image img = new Image(is);
+                    Image img = new Image(is, anchoCarga, altoCarga, false, true);
                     if (!img.isError()) {
                         cacheImagenesCartas.put(clave, img);
                     }
@@ -172,9 +177,26 @@ public class VistaGrafica implements IVista {
         }
         InputStream isDorso = getClass().getResourceAsStream("/imagenes/cartas/dorso.png");
         if (isDorso != null) {
-            Image img = new Image(isDorso);
+            Image img = new Image(isDorso, anchoCarga, altoCarga, false, true);
             if (!img.isError()) {
                 imagenDorso = img;
+            }
+        }
+    }
+
+    private void cargarImagenesFichas() {
+        double tamanoCarga = 72.0; // Doble del tamaño máximo en mesa (36 px)
+        String[] nombres = {
+                "ficha_azul", "ficha_roja", "ficha_verde",
+                "ficha_violeta", "ficha_amarilla", "ficha_allin"
+        };
+        for (String nombre : nombres) {
+            InputStream is = getClass().getResourceAsStream("/imagenes/fichas/" + nombre + ".png");
+            if (is != null) {
+                Image img = new Image(is, tamanoCarga, tamanoCarga, false, true);
+                if (!img.isError()) {
+                    cacheImagenesFichas.put(nombre, img);
+                }
             }
         }
     }
@@ -356,7 +378,7 @@ public class VistaGrafica implements IVista {
                 boxBoteUnico.setManaged(true);
                 lblBote.setText("BOTE: $" + bote);
                 if (bote > 0) {
-                    contenedorFichasPozo.getChildren().add(crearPilaFichas(bote, true));
+                    contenedorFichasPozo.getChildren().add(crearPilaFichas(bote, true, false));
                 }
             }
 
@@ -380,7 +402,7 @@ public class VistaGrafica implements IVista {
 
         Label lbl = new Label(texto);
         lbl.setStyle("-fx-text-fill: #2ecc71; -fx-font-size: 12px; -fx-font-weight: bold;");
-        box.getChildren().addAll(crearPilaFichas(monto, true), lbl);
+        box.getChildren().addAll(crearPilaFichas(monto, true, false), lbl);
         return box;
     }
 
@@ -415,7 +437,8 @@ public class VistaGrafica implements IVista {
                 capaSectores.getChildren().add(badgeLocal);
 
                 if (localActualizado.getApuestaEnRonda() > 0) {
-                    Node fichasLocal = crearPilaFichas(localActualizado.getApuestaEnRonda(), false);
+                    boolean esAllInLocal = (localActualizado.getEstado() == EstadoJugador.ALL_IN);
+                    Node fichasLocal = crearPilaFichas(localActualizado.getApuestaEnRonda(), false, esAllInLocal);
                     fichasLocal.setLayoutX(POS_FICHAS_LOCAL[0]);
                     fichasLocal.setLayoutY(POS_FICHAS_LOCAL[1]);
                     capaSectores.getChildren().add(fichasLocal);
@@ -450,7 +473,8 @@ public class VistaGrafica implements IVista {
                 capaSectores.getChildren().add(badge);
 
                 if (rival.getApuestaEnRonda() > 0) {
-                    Node fichasRonda = crearPilaFichas(rival.getApuestaEnRonda(), false);
+                    boolean esAllInRival = (rival.getEstado() == EstadoJugador.ALL_IN);
+                    Node fichasRonda = crearPilaFichas(rival.getApuestaEnRonda(), false, esAllInRival);
                     fichasRonda.setLayoutX(POS_FICHAS_RIVAL[asiento][0]);
                     fichasRonda.setLayoutY(POS_FICHAS_RIVAL[asiento][1]);
                     capaSectores.getChildren().add(fichasRonda);
@@ -570,7 +594,7 @@ public class VistaGrafica implements IVista {
 
             contenedor.getChildren().add(iv);
             if (seleccionada) {
-                contenedor.setStyle("-fx-border-color: #e67e22; -fx-border-width: 3; -fx-border-radius: 6; -fx-translate-y: -12;");
+                contenedor.setStyle("-fx-border-color: #e67e22; -fx-border-width: 3; -fx-border-radius: 8; -fx-translate-y: -12;");
             }
             return contenedor;
         }
@@ -621,25 +645,55 @@ public class VistaGrafica implements IVista {
         return contenedor;
     }
 
-    private HBox crearPilaFichas(int monto, boolean esPozoCentral) {
-        HBox contenedor = new HBox(5);
+    private HBox crearPilaFichas(int monto, boolean esPozoCentral, boolean esAllIn) {
+        HBox contenedor = new HBox(6);
         contenedor.setAlignment(Pos.CENTER);
 
-        StackPane ficha = new StackPane();
-        Circle circulo = new Circle(esPozoCentral ? 15 : 13);
-        if (monto >= 1000) {
-            circulo.setFill(Color.web("#8e44ad")); // Violeta
+        double diametro = esPozoCentral ? 36.0 : 34.0;
+        String claveFicha;
+        Color colorFallback;
+
+        if (esAllIn && !esPozoCentral) {
+            claveFicha = "ficha_allin";
+            colorFallback = Color.web("#111111");
+        } else if (monto >= 1000) {
+            claveFicha = "ficha_amarilla";
+            colorFallback = Color.web("#f1c40f");
         } else if (monto >= 500) {
-            circulo.setFill(Color.web("#f1c40f")); // Dorado
+            claveFicha = "ficha_violeta";
+            colorFallback = Color.web("#8e44ad");
         } else if (monto >= 100) {
-            circulo.setFill(Color.web("#2c3e50")); // Negro
+            claveFicha = "ficha_verde";
+            colorFallback = Color.web("#27ae60");
         } else if (monto >= 30) {
-            circulo.setFill(Color.web("#c0392b")); // Rojo
+            claveFicha = "ficha_roja";
+            colorFallback = Color.web("#c0392b");
         } else {
-            circulo.setFill(Color.web("#2980b9")); // Azul
-        }        circulo.setStroke(Color.WHITE);
-        circulo.setStrokeWidth(2);
-        ficha.getChildren().add(circulo);
+            claveFicha = "ficha_azul";
+            colorFallback = Color.web("#2980b9");
+        }
+
+        StackPane ficha = new StackPane();
+        Image img = cacheImagenesFichas.get(claveFicha);
+        if (img != null) {
+            ImageView iv = new ImageView(img);
+            iv.setFitWidth(diametro);
+            iv.setFitHeight(diametro);
+            iv.setPreserveRatio(false);
+            iv.setSmooth(true);
+
+            double radio = diametro / 2.0;
+            Circle recorteCircular = new Circle(radio, radio, radio - 0.5);
+            iv.setClip(recorteCircular);
+
+            ficha.getChildren().add(iv);
+        } else {
+            Circle circulo = new Circle(diametro / 2.0);
+            circulo.setFill(colorFallback);
+            circulo.setStroke(Color.WHITE);
+            circulo.setStrokeWidth(2);
+            ficha.getChildren().add(circulo);
+        }
 
         if (!esPozoCentral) {
             Label lblMonto = new Label("$" + monto);
