@@ -45,7 +45,7 @@ public class VistaConsola implements IVista {
 
     private void mostrarMenuPrincipal() {
         System.out.println("\n==================================================");
-        System.out.println("          PÓKER CERRADO (FOURNIER) - CONSOLA      ");
+        System.out.println("                  PÓKER - CONSOLA                 ");
         System.out.println("==================================================");
         mostrarOpcionesDisponibles();
     }

@@ -4,31 +4,37 @@ import ar.edu.unlu.rmimvc.RMIMVCException;
 import ar.edu.unlu.rmimvc.servidor.Servidor;
 import java.rmi.RemoteException;
 import java.util.Scanner;
-import modelo.IPartida;
 import modelo.Partida;
 
 public class AppServidor {
     public static void main(String[] args) {
+        String ipLan = ConfigRed.obtenerIpRedLocal();
         Scanner sc = new Scanner(System.in);
-        System.out.print("IP del Servidor [127.0.0.1]: ");
-        String ip = sc.nextLine().trim();
-        if (ip.isEmpty()) ip = "127.0.0.1";
 
-        System.out.print("Puerto del Servidor [8888]: ");
-        String portStr = sc.nextLine().trim();
-        int port = portStr.isEmpty() ? 8888 : Integer.parseInt(portStr);
+        System.out.println("==================================================");
+        System.out.println(" IP Red Local detectada: " + ipLan);
+        System.out.print(" Presiona [Enter] para jugar en esta PC (127.0.0.1) o escribe [L] para red local: ");
+        String opcion = sc.nextLine().trim();
 
-        IPartida partida = new Partida();
-        Servidor servidor = new Servidor(ip, port);
+        String ipServidor = opcion.equalsIgnoreCase("L")
+                ? ipLan
+                : (opcion.isEmpty() ? ConfigRed.IP_LOOPBACK : opcion);
+
+        System.setProperty("java.rmi.server.hostname", ipServidor);
+
+        Partida modelo = new Partida();
+        Servidor servidor = new Servidor(ipServidor, ConfigRed.PUERTO_SERVIDOR);
 
         try {
-            servidor.iniciar(partida);
-            System.out.println("Servidor de Póker iniciado en " + ip + ":" + port);
-            System.out.println("Presiona ENTER para detener el servidor...");
-            sc.nextLine();
-            System.exit(0);
+            servidor.iniciar(modelo);
+            System.out.println("Servidor de Póker iniciado en " + ipServidor + ":" + ConfigRed.PUERTO_SERVIDOR);
+            if (ipServidor.equals(ConfigRed.IP_LOOPBACK)) {
+                System.out.println("Modo local activo (solo para clientes en esta misma PC).");
+            } else {
+                System.out.println("Modo red local activo. Comparte esta IP (" + ipServidor + ") con los demás jugadores.");
+            }
         } catch (RemoteException | RMIMVCException e) {
-            System.err.println("Error al iniciar servidor: " + e.getMessage());
+            System.err.println("Error al iniciar el servidor: " + e.getMessage());
         }
     }
 }
