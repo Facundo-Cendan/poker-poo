@@ -22,6 +22,7 @@ public class Partida extends ObservableRemoto implements IPartida {
 
     private final Mazo mazo;
     private final ManejadorJugadores manejadorJugadores;
+    private final GestorTurnos gestorTurnos;
     private final GestorApuestas gestorApuestas;
     private final EvaluadorMano evaluador;
     private final Ranking ranking;
@@ -32,12 +33,12 @@ public class Partida extends ObservableRemoto implements IPartida {
     private FaseMano faseActual;
     private List<ResultadoShowdown> ultimosResultados;
     private Jugador jugadorQueAbrio;
-    private final Set<UUID> pendientesEnRonda;
     private String ultimaAccion;
 
     public Partida() {
         this.mazo = new Mazo();
         this.manejadorJugadores = new ManejadorJugadores();
+        this.gestorTurnos = new GestorTurnos();
         this.gestorApuestas = new GestorApuestas();
         this.evaluador = new EvaluadorMano();
         this.ranking = new Ranking();
@@ -48,7 +49,6 @@ public class Partida extends ObservableRemoto implements IPartida {
         this.faseActual = FaseMano.ESPERANDO_JUGADORES;
         this.ultimosResultados = new ArrayList<>();
         this.jugadorQueAbrio = null;
-        this.pendientesEnRonda = new HashSet<>();
         this.ultimaAccion = "Esperando inicio de partida...";
     }
 
@@ -84,11 +84,11 @@ public class Partida extends ObservableRemoto implements IPartida {
             throw new IllegalStateException("La partida todavía no ha finalizado.");
         }
         manejadorJugadores.limpiarJugadores();
+        gestorTurnos.reiniciar();
         gestorApuestas.reiniciarParaNuevaMano(false);
         ultimosResultados.clear();
         mesaAbierta = false;
         jugadorQueAbrio = null;
-        pendientesEnRonda.clear();
         faseActual = FaseMano.ESPERANDO_JUGADORES;
         ultimaAccion = "Esperando inicio de partida...";
         notificarObservadores(EventoPoker.JUGADOR_UNIDO);
@@ -135,24 +135,25 @@ public class Partida extends ObservableRemoto implements IPartida {
         mesaAbierta = !conLeyApertura;
         jugadorQueAbrio = null;
 
+        List<Jugador> jugadores = manejadorJugadores.getJugadores();
         mazo.reiniciarYBarajar();
         gestorApuestas.reiniciarParaNuevaMano(arrastrarPozoManoDesierta);
 
-        for (Jugador j : manejadorJugadores.getJugadores()) {
+        for (Jugador j : jugadores) {
             j.resetearParaMano();
         }
 
-        manejadorJugadores.rotarJugadorMano();
+        gestorTurnos.rotarJugadorMano(jugadores);
         cobrarAnte();
 
-        for (Jugador j : manejadorJugadores.getJugadores()) {
+        for (Jugador j : jugadores) {
             if (j.getEstado() != EstadoJugador.ELIMINADO) {
                 j.recibirCartas(mazo.darCartas(5));
             }
         }
 
-        gestorApuestas.calcularPozos(manejadorJugadores.getJugadores());
-        prepararRondaApuestas(FaseMano.APUESTAS_PRE_DESCARTE, manejadorJugadores.getJugadorActual());
+        gestorApuestas.calcularPozos(jugadores);
+        prepararRondaApuestas(FaseMano.APUESTAS_PRE_DESCARTE, gestorTurnos.getJugadorActual(jugadores));
         this.ultimaAccion = "Nueva mano repartida. Ante cobrado: $" + apuestaBase + ".";
         notificarObservadores(EventoPoker.INICIO_MANO);
     }
@@ -169,20 +170,7 @@ public class Partida extends ObservableRemoto implements IPartida {
     private void prepararRondaApuestas(FaseMano nuevaFase, Jugador primerJugador) {
         this.faseActual = nuevaFase;
         this.gestorApuestas.reiniciarParaNuevaRonda();
-        this.pendientesEnRonda.clear();
-
-        for (Jugador j : manejadorJugadores.getJugadores()) {
-            j.resetearParaRonda();
-            if (j.getEstado() == EstadoJugador.ACTIVO) {
-                pendientesEnRonda.add(j.getId());
-            }
-        }
-
-        if (primerJugador != null && primerJugador.getEstado() == EstadoJugador.ACTIVO) {
-            manejadorJugadores.posicionarTurnoEn(primerJugador);
-        } else {
-            manejadorJugadores.siguienteJugadorActivo();
-        }
+        this.gestorTurnos.iniciarRondaApuestas(manejadorJugadores.getJugadores(), primerJugador);
     }
 
     @Override
@@ -193,7 +181,7 @@ public class Partida extends ObservableRemoto implements IPartida {
             throw new IllegalStateException("No puedes pasar: debes igualar " + diferencia + " fichas o retirarte.");
         }
 
-        pendientesEnRonda.remove(idJugador);
+        gestorTurnos.registrarAccionJugador(idJugador);
         this.ultimaAccion = jugador.getNombre() + " pasó.";
         avanzarTurnoApuestas();
     }
@@ -207,7 +195,7 @@ public class Partida extends ObservableRemoto implements IPartida {
         }
 
         gestorApuestas.registrarApuesta(jugador, diferencia, false);
-        pendientesEnRonda.remove(idJugador);
+        gestorTurnos.registrarAccionJugador(idJugador);
 
         this.ultimaAccion = jugador.getNombre() + " igualó ($" + diferencia + ").";
         avanzarTurnoApuestas();
@@ -241,7 +229,7 @@ public class Partida extends ObservableRemoto implements IPartida {
         this.ultimaAccion = jugador.getNombre()
                 + (apuestaPrevia == 0 ? " apostó $" + montoSubida : " subió $" + montoSubida) + ".";
 
-        reiniciarPendientesExcepto(jugador.getId());
+        gestorTurnos.reabrirRondaExcepto(manejadorJugadores.getJugadores(), jugador.getId());
         avanzarTurnoApuestas();
     }
 
@@ -272,9 +260,9 @@ public class Partida extends ObservableRemoto implements IPartida {
         this.ultimaAccion = jugador.getNombre() + " fue ALL-IN ($" + fichasApostadas + ").";
 
         if (superaApuestaActual) {
-            reiniciarPendientesExcepto(jugador.getId());
+            gestorTurnos.reabrirRondaExcepto(manejadorJugadores.getJugadores(), jugador.getId());
         } else {
-            pendientesEnRonda.remove(idJugador);
+            gestorTurnos.registrarAccionJugador(idJugador);
         }
 
         avanzarTurnoApuestas();
@@ -284,7 +272,7 @@ public class Partida extends ObservableRemoto implements IPartida {
     public synchronized void retirarse(UUID idJugador) throws RemoteException {
         Jugador jugador = validarTurnoApuesta(idJugador);
         jugador.setEstado(EstadoJugador.RETIRADO);
-        pendientesEnRonda.remove(idJugador);
+        gestorTurnos.registrarAccionJugador(idJugador);
 
         this.ultimaAccion = jugador.getNombre() + " se retiró (Fold).";
 
@@ -299,24 +287,14 @@ public class Partida extends ObservableRemoto implements IPartida {
         return evaluador.cumpleLeyApertura(jugador.getMano());
     }
 
-    private void reiniciarPendientesExcepto(UUID idApostador) {
-        pendientesEnRonda.clear();
-        for (Jugador j : manejadorJugadores.getJugadores()) {
-            if (j.getEstado() == EstadoJugador.ACTIVO && !j.getId().equals(idApostador)) {
-                pendientesEnRonda.add(j.getId());
-            }
-        }
-    }
-
     private void avanzarTurnoApuestas() throws RemoteException {
-        if (pendientesEnRonda.isEmpty() || manejadorJugadores.contarJugadoresQuePuedenApostar() == 0) {
+        boolean haySiguiente = gestorTurnos.avanzarTurnoApuestas(
+                manejadorJugadores.getJugadores(),
+                manejadorJugadores.contarJugadoresQuePuedenApostar()
+        );
+        if (!haySiguiente) {
             finalizarRondaApuestas();
             return;
-        }
-
-        Jugador siguiente = manejadorJugadores.siguienteJugadorActivo();
-        while (siguiente != null && !pendientesEnRonda.contains(siguiente.getId())) {
-            siguiente = manejadorJugadores.siguienteJugadorActivo();
         }
         notificarObservadores(EventoPoker.CAMBIO_TURNO);
     }
@@ -340,18 +318,7 @@ public class Partida extends ObservableRemoto implements IPartida {
 
     private void pasarADescarte() throws RemoteException {
         faseActual = FaseMano.DESCARTE;
-        pendientesEnRonda.clear();
-        for (Jugador j : manejadorJugadores.getJugadores()) {
-            if (j.getEstado() == EstadoJugador.ACTIVO || j.getEstado() == EstadoJugador.ALL_IN) {
-                pendientesEnRonda.add(j.getId());
-            }
-        }
-
-        Jugador primero = (jugadorQueAbrio != null && pendientesEnRonda.contains(jugadorQueAbrio.getId()))
-                ? jugadorQueAbrio
-                : manejadorJugadores.siguienteJugadorEnPie();
-        manejadorJugadores.posicionarTurnoEn(primero);
-
+        gestorTurnos.iniciarRondaDescarte(manejadorJugadores.getJugadores(), jugadorQueAbrio);
         notificarObservadores(EventoPoker.CAMBIO_FASE);
     }
 
@@ -360,7 +327,8 @@ public class Partida extends ObservableRemoto implements IPartida {
         if (faseActual != FaseMano.DESCARTE) {
             throw new IllegalStateException("No estamos en fase de descarte.");
         }
-        Jugador actual = manejadorJugadores.getJugadorActual();
+        List<Jugador> jugadores = manejadorJugadores.getJugadores();
+        Jugador actual = gestorTurnos.getJugadorActual(jugadores);
         if (actual == null || !actual.getId().equals(idJugador)) {
             throw new IllegalStateException("No es tu turno para descartar.");
         }
@@ -385,23 +353,19 @@ public class Partida extends ObservableRemoto implements IPartida {
                 ? " se plantó (servido)."
                 : " descartó " + indices.size() + (indices.size() == 1 ? " carta." : " cartas."));
 
-        pendientesEnRonda.remove(idJugador);
+        gestorTurnos.registrarAccionJugador(idJugador);
 
-        if (pendientesEnRonda.isEmpty()) {
+        if (!gestorTurnos.avanzarTurnoDescarte(jugadores)) {
             if (manejadorJugadores.contarJugadoresQuePuedenApostar() <= 1) {
                 resolverShowdown();
             } else {
                 Jugador primerApostador = (jugadorQueAbrio != null && jugadorQueAbrio.getEstado() == EstadoJugador.ACTIVO)
                         ? jugadorQueAbrio
-                        : manejadorJugadores.getJugadorActual();
+                        : gestorTurnos.getJugadorActual(jugadores);
                 prepararRondaApuestas(FaseMano.APUESTAS_POST_DESCARTE, primerApostador);
                 notificarObservadores(EventoPoker.CAMBIO_FASE);
             }
         } else {
-            Jugador siguiente = manejadorJugadores.siguienteJugadorEnPie();
-            while (siguiente != null && !pendientesEnRonda.contains(siguiente.getId())) {
-                siguiente = manejadorJugadores.siguienteJugadorEnPie();
-            }
             notificarObservadores(EventoPoker.CAMBIO_TURNO);
         }
     }
@@ -523,7 +487,7 @@ public class Partida extends ObservableRemoto implements IPartida {
         if (faseActual != FaseMano.APUESTAS_PRE_DESCARTE && faseActual != FaseMano.APUESTAS_POST_DESCARTE) {
             throw new IllegalStateException("No estamos en una ronda de apuestas.");
         }
-        Jugador actual = manejadorJugadores.getJugadorActual();
+        Jugador actual = gestorTurnos.getJugadorActual(manejadorJugadores.getJugadores());
         if (actual == null || !actual.getId().equals(idJugador)) {
             throw new IllegalStateException("No es tu turno.");
         }
@@ -545,7 +509,7 @@ public class Partida extends ObservableRemoto implements IPartida {
 
     @Override
     public IJugador getJugadorTurno() throws RemoteException {
-        return manejadorJugadores.getJugadorActual();
+        return gestorTurnos.getJugadorActual(manejadorJugadores.getJugadores());
     }
 
     @Override
@@ -596,6 +560,7 @@ public class Partida extends ObservableRemoto implements IPartida {
         }
         return evaluador.evaluar(j.getMano()).getTipoJugada();
     }
+
     @Override
     public List<Integer> getMontosPozos() throws RemoteException {
         List<Integer> montos = new ArrayList<>();

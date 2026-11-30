@@ -8,13 +8,9 @@ import java.util.UUID;
 
 public class ManejadorJugadores {
     private final List<Jugador> jugadores;
-    private int indiceTurno;
-    private int indiceMano;
 
     public ManejadorJugadores() {
         this.jugadores = new ArrayList<>();
-        this.indiceTurno = 0;
-        this.indiceMano = -1;
     }
 
     public Jugador agregarJugador(String nombre, int fichas) {
@@ -33,58 +29,6 @@ public class ManejadorJugadores {
                 .filter(j -> j.getId().equals(id))
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("Jugador no encontrado."));
-    }
-
-    public Jugador getJugadorActual() {
-        if (jugadores.isEmpty()) {
-            return null;
-        }
-        return jugadores.get(indiceTurno);
-    }
-
-    public Jugador siguienteJugadorActivo() {
-        int total = jugadores.size();
-        for (int i = 1; i <= total; i++) {
-            int candidato = (indiceTurno + i) % total;
-            EstadoJugador est = jugadores.get(candidato).getEstado();
-            if (est == EstadoJugador.ACTIVO) {
-                indiceTurno = candidato;
-                return jugadores.get(indiceTurno);
-            }
-        }
-        return null;
-    }
-
-    public Jugador siguienteJugadorEnPie() {
-        int total = jugadores.size();
-        for (int i = 1; i <= total; i++) {
-            int candidato = (indiceTurno + i) % total;
-            EstadoJugador est = jugadores.get(candidato).getEstado();
-            if (est == EstadoJugador.ACTIVO || est == EstadoJugador.ALL_IN) {
-                indiceTurno = candidato;
-                return jugadores.get(indiceTurno);
-            }
-        }
-        return null;
-    }
-
-    public void rotarJugadorMano() {
-        int total = jugadores.size();
-        for (int i = 1; i <= total; i++) {
-            int candidato = (indiceMano + i) % total;
-            if (jugadores.get(candidato).getEstado() != EstadoJugador.ELIMINADO) {
-                indiceMano = candidato;
-                indiceTurno = candidato;
-                return;
-            }
-        }
-    }
-
-    public void posicionarTurnoEn(Jugador jugador) {
-        int idx = jugadores.indexOf(jugador);
-        if (idx >= 0) {
-            this.indiceTurno = idx;
-        }
     }
 
     public int contarJugadoresEnPie() {
@@ -115,7 +59,5 @@ public class ManejadorJugadores {
 
     public void limpiarJugadores() {
         jugadores.clear();
-        indiceTurno = 0;
-        indiceMano = 0;
     }
 }
