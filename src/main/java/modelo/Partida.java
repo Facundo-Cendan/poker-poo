@@ -57,12 +57,41 @@ public class Partida extends ObservableRemoto implements IPartida {
         if (faseActual != FaseMano.ESPERANDO_JUGADORES) {
             throw new IllegalStateException("La partida ya comenzó; no pueden unirse más jugadores.");
         }
+        if (fichasIniciales <= 0 || fichasIniciales > 99999) {
+            throw new IllegalArgumentException("Las fichas iniciales deben estar entre 1 y 99999.");
+        }
         if (manejadorJugadores.getJugadores().size() >= MAX_JUGADORES) {
             throw new IllegalStateException("La mesa está llena (máximo " + MAX_JUGADORES + " jugadores).");
         }
         Jugador nuevo = manejadorJugadores.agregarJugador(nombre, fichasIniciales);
         notificarObservadores(EventoPoker.JUGADOR_UNIDO);
         return nuevo;
+    }
+
+    @Override
+    public synchronized void salirDeSala(UUID idJugador) throws RemoteException {
+        if (faseActual != FaseMano.ESPERANDO_JUGADORES) {
+            throw new IllegalStateException("No puedes salir de la sala una vez iniciada la partida.");
+        }
+        if (manejadorJugadores.removerJugador(idJugador)) {
+            notificarObservadores(EventoPoker.JUGADOR_UNIDO);
+        }
+    }
+
+    @Override
+    public synchronized void reiniciarSala() throws RemoteException {
+        if (faseActual != FaseMano.FIN_PARTIDA) {
+            throw new IllegalStateException("La partida todavía no ha finalizado.");
+        }
+        manejadorJugadores.limpiarJugadores();
+        gestorApuestas.reiniciarParaNuevaMano(false);
+        ultimosResultados.clear();
+        mesaAbierta = false;
+        jugadorQueAbrio = null;
+        pendientesEnRonda.clear();
+        faseActual = FaseMano.ESPERANDO_JUGADORES;
+        ultimaAccion = "Esperando inicio de partida...";
+        notificarObservadores(EventoPoker.JUGADOR_UNIDO);
     }
 
     @Override
@@ -166,7 +195,6 @@ public class Partida extends ObservableRemoto implements IPartida {
 
         pendientesEnRonda.remove(idJugador);
         this.ultimaAccion = jugador.getNombre() + " pasó.";
-        notificarObservadores(EventoPoker.APUESTA_REALIZADA);
         avanzarTurnoApuestas();
     }
 
@@ -182,7 +210,6 @@ public class Partida extends ObservableRemoto implements IPartida {
         pendientesEnRonda.remove(idJugador);
 
         this.ultimaAccion = jugador.getNombre() + " igualó ($" + diferencia + ").";
-        notificarObservadores(EventoPoker.APUESTA_REALIZADA);
         avanzarTurnoApuestas();
     }
 
@@ -215,7 +242,6 @@ public class Partida extends ObservableRemoto implements IPartida {
                 + (apuestaPrevia == 0 ? " apostó $" + montoSubida : " subió $" + montoSubida) + ".";
 
         reiniciarPendientesExcepto(jugador.getId());
-        notificarObservadores(EventoPoker.APUESTA_REALIZADA);
         avanzarTurnoApuestas();
     }
 
@@ -251,7 +277,6 @@ public class Partida extends ObservableRemoto implements IPartida {
             pendientesEnRonda.remove(idJugador);
         }
 
-        notificarObservadores(EventoPoker.APUESTA_REALIZADA);
         avanzarTurnoApuestas();
     }
 
@@ -262,7 +287,6 @@ public class Partida extends ObservableRemoto implements IPartida {
         pendientesEnRonda.remove(idJugador);
 
         this.ultimaAccion = jugador.getNombre() + " se retiró (Fold).";
-        notificarObservadores(EventoPoker.APUESTA_REALIZADA);
 
         if (manejadorJugadores.contarJugadoresEnPie() == 1) {
             resolverVictoriaPorAbandono();
@@ -362,7 +386,6 @@ public class Partida extends ObservableRemoto implements IPartida {
                 : " descartó " + indices.size() + (indices.size() == 1 ? " carta." : " cartas."));
 
         pendientesEnRonda.remove(idJugador);
-        notificarObservadores(EventoPoker.DESCARTE_REALIZADO);
 
         if (pendientesEnRonda.isEmpty()) {
             if (manejadorJugadores.contarJugadoresQuePuedenApostar() <= 1) {

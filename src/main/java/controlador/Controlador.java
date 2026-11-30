@@ -32,8 +32,10 @@ public class Controlador implements IControladorRemoto {
             return;
         }
         try {
-            IJugador miJugador = (idMiJugador != null) ? partida.getJugadorPorId(idMiJugador) : null;
             FaseMano fase = partida.getFaseActual();
+            IJugador miJugador = (idMiJugador != null && fase != FaseMano.ESPERANDO_JUGADORES)
+                    ? partida.getJugadorPorId(idMiJugador)
+                    : null;
 
             switch (ev) {
                 case JUGADOR_UNIDO -> vista.mostrarSalaEspera(partida.getJugadores());
@@ -48,6 +50,7 @@ public class Controlador implements IControladorRemoto {
                     vista.mostrarShowdown(partida.getResultadosShowdown());
                 }
                 case FIN_PARTIDA -> {
+                    vista.mostrarMesa(partida, miJugador);
                     vista.mostrarShowdown(partida.getResultadosShowdown());
                     IJugador ganador = partida.getJugadores().stream()
                             .filter(j -> j.getFichas() > 0)
@@ -75,6 +78,34 @@ public class Controlador implements IControladorRemoto {
             vista.mostrarSalaEspera(partida.getJugadores());
         } catch (Exception e) {
             vista.mostrarMensaje("No se pudo unir a la partida: " + extraerMensajeError(e));
+        }
+    }
+
+    public void salirSala() {
+        if (idMiJugador == null) return;
+        UUID idSaliente = this.idMiJugador;
+        this.idMiJugador = null;
+        try {
+            partida.salirDeSala(idSaliente);
+        } catch (Exception e) {
+            this.idMiJugador = idSaliente;
+            vista.mostrarMensaje(extraerMensajeError(e));
+        }
+    }
+
+    public void volverALobbyFinPartida() {
+        this.idMiJugador = null;
+        try {
+            if (partida.getFaseActual() == FaseMano.FIN_PARTIDA) {
+                partida.reiniciarSala();
+            } else {
+                vista.mostrarSalaEspera(partida.getJugadores());
+            }
+        } catch (Exception e) {
+            try {
+                vista.mostrarSalaEspera(partida.getJugadores());
+            } catch (RemoteException ignored) {
+            }
         }
     }
 

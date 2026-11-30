@@ -30,6 +30,7 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
+import javafx.scene.shape.Polygon;
 import javafx.scene.shape.Rectangle;
 import modelo.ICarta;
 import modelo.IJugador;
@@ -114,6 +115,7 @@ public class VistaGrafica implements IVista {
     @FXML private Label lblUltimaAccion;
     @FXML private HBox contenedorFichasPozo;
     @FXML private Button btnSiguienteMano;
+    @FXML private Button btnVolverLobby;
 
     @FXML private Label lblTurno;
     @FXML private Label lblJugadaPropia;
@@ -205,10 +207,25 @@ public class VistaGrafica implements IVista {
         }
         try {
             int fichas = Integer.parseInt(txtFichasIniciales.getText().trim());
+            if (fichas <= 0 || fichas > 99999) {
+                lblMensajeLobby.setText("Las fichas iniciales deben estar entre 1 y 99999.");
+                return;
+            }
             controlador.unirse(nombre, fichas);
         } catch (NumberFormatException e) {
             lblMensajeLobby.setText("Las fichas iniciales deben ser un número válido.");
         }
+    }
+
+    @FXML
+    public void onBotonSalirSalaClick() {
+        controlador.salirSala();
+    }
+
+    @FXML
+    public void onBotonVolverLobbyClick() {
+        resultadosActuales.clear();
+        controlador.volverALobbyFinPartida();
     }
 
     @FXML
@@ -305,6 +322,7 @@ public class VistaGrafica implements IVista {
             FaseMano fase = ultimaPartida.getFaseActual();
             lblFase.setText(formatearFase(fase));
             lblApuestaRonda.setText("Apuesta ronda: $" + ultimaPartida.getApuestaActual());
+            lblUltimaAccion.setStyle("-fx-text-fill: #ffeaa7; -fx-font-size: 14px;");
             lblUltimaAccion.setText(ultimaPartida.getUltimaAccion());
 
             if (ultimaPartida.isConLeyApertura()) {
@@ -321,7 +339,6 @@ public class VistaGrafica implements IVista {
             contenedorFichasPozo.getChildren().clear();
 
             if (pozos.size() > 1) {
-                // Hay pozos separados por All-In: ocultamos el bote único y los apilamos a izq/der del logo
                 boxBoteUnico.setVisible(false);
                 boxBoteUnico.setManaged(false);
 
@@ -335,7 +352,6 @@ public class VistaGrafica implements IVista {
                     }
                 }
             } else {
-                // Un solo pozo: se muestra centrado debajo del logo
                 boxBoteUnico.setVisible(true);
                 boxBoteUnico.setManaged(true);
                 lblBote.setText("BOTE: $" + bote);
@@ -347,6 +363,10 @@ public class VistaGrafica implements IVista {
             boolean esFinMano = (fase == FaseMano.FIN_MANO);
             btnSiguienteMano.setVisible(esFinMano);
             btnSiguienteMano.setManaged(esFinMano);
+
+            boolean esFinPartida = (fase == FaseMano.FIN_PARTIDA);
+            btnVolverLobby.setVisible(esFinPartida);
+            btnVolverLobby.setManaged(esFinPartida);
         } catch (RemoteException e) {
             mostrarMensaje("Error de red: " + e.getMessage());
         }
@@ -424,13 +444,11 @@ public class VistaGrafica implements IVista {
                 IJugador rival = rivales.get(asiento);
                 boolean esTurno = (turnoActual != null && turnoActual.getId().equals(rival.getId()) && !mostrarCartasEnMesa);
 
-                // Recuadro en el borde de madera
                 VBox badge = crearRecuadroJugador(rival, esTurno, mapaShowdown.get(rival.getNombre()));
                 badge.setLayoutX(POS_BADGE_RIVAL[asiento][0]);
                 badge.setLayoutY(POS_BADGE_RIVAL[asiento][1]);
                 capaSectores.getChildren().add(badge);
 
-                // Fichas apostadas en la ronda dentro de su sector del paño verde
                 if (rival.getApuestaEnRonda() > 0) {
                     Node fichasRonda = crearPilaFichas(rival.getApuestaEnRonda(), false);
                     fichasRonda.setLayoutX(POS_FICHAS_RIVAL[asiento][0]);
@@ -438,7 +456,6 @@ public class VistaGrafica implements IVista {
                     capaSectores.getChildren().add(fichasRonda);
                 }
 
-                // Cartas en su sector (mismo tamaño 72x102 px que las cartas propias)
                 ResultadoShowdown resShowdown = mapaShowdown.get(rival.getNombre());
                 if (mostrarCartasEnMesa && resShowdown != null && !resShowdown.getCartasMostradas().isEmpty()) {
                     HBox cartasAbiertas = crearAbanicoCartasSector(resShowdown.getCartasMostradas(), true);
@@ -463,7 +480,8 @@ public class VistaGrafica implements IVista {
         box.setPrefWidth(160);
 
         boolean retirado = (jugador.getEstado() == EstadoJugador.RETIRADO || jugador.getEstado() == EstadoJugador.ELIMINADO);
-        String borde = esTurno ? "#f1c40f" : (retirado ? "#555555" : "#2ecc71");
+        boolean ganoRonda = (resultado != null && resultado.getFichasGanadas() > 0);
+        String borde = ganoRonda ? "#f1c40f" : (esTurno ? "#f1c40f" : (retirado ? "#555555" : "#2ecc71"));
         String fondo = esTurno ? "rgba(35, 55, 25, 0.94)" : "rgba(12, 16, 15, 0.90)";
 
         box.setStyle("-fx-background-color: " + fondo + "; -fx-border-color: " + borde + ";"
@@ -471,6 +489,26 @@ public class VistaGrafica implements IVista {
 
         Label lblNombre = new Label(jugador.getNombre());
         lblNombre.setStyle("-fx-text-fill: " + (retirado ? "#95a5a6" : "#f1c40f") + "; -fx-font-weight: bold; -fx-font-size: 13px;");
+
+        HBox filaNombre = new HBox(5);
+        filaNombre.setAlignment(Pos.CENTER);
+        filaNombre.getChildren().add(lblNombre);
+
+        if (ganoRonda) {
+            Polygon corona = new Polygon(
+                    0.0, 12.0,
+                    0.0, 2.0,
+                    4.5, 7.0,
+                    9.0, 0.0,
+                    13.5, 7.0,
+                    18.0, 2.0,
+                    18.0, 12.0
+            );
+            corona.setFill(Color.web("#f1c40f"));
+            corona.setStroke(Color.web("#b7950b"));
+            corona.setStrokeWidth(1.0);
+            filaNombre.getChildren().add(corona);
+        }
 
         Label lblFichas = new Label("$" + jugador.getFichas());
         lblFichas.setStyle("-fx-text-fill: white; -fx-font-weight: bold; -fx-font-size: 14px;");
@@ -497,12 +535,11 @@ public class VistaGrafica implements IVista {
         Label lblEstado = new Label(textoSub);
         lblEstado.setStyle("-fx-text-fill: " + colorSub + "; -fx-font-size: 11px; -fx-font-weight: bold;");
 
-        box.getChildren().addAll(lblNombre, lblFichas, lblEstado);
+        box.getChildren().addAll(filaNombre, lblFichas, lblEstado);
         return box;
     }
 
     private HBox crearAbanicoCartasSector(List<ICarta> cartas, boolean bocaArriba) {
-        // Superposición de -20px para que las 5 cartas de 72x102 px entren completas dentro de cada sector
         HBox fila = new HBox(-20);
         fila.setAlignment(Pos.CENTER);
         for (ICarta c : cartas) {
@@ -538,7 +575,6 @@ public class VistaGrafica implements IVista {
             return contenedor;
         }
 
-        // Respaldo vectorial en caso de faltar algún archivo PNG
         VBox fallback = new VBox(4);
         fallback.setAlignment(Pos.CENTER);
         fallback.setPrefSize(ANCHO_CARTA, ALTO_CARTA);
@@ -591,8 +627,17 @@ public class VistaGrafica implements IVista {
 
         StackPane ficha = new StackPane();
         Circle circulo = new Circle(esPozoCentral ? 15 : 13);
-        circulo.setFill(monto >= 100 ? Color.web("#2c3e50") : (monto >= 30 ? Color.web("#c0392b") : Color.web("#2980b9")));
-        circulo.setStroke(Color.WHITE);
+        if (monto >= 1000) {
+            circulo.setFill(Color.web("#8e44ad")); // Violeta
+        } else if (monto >= 500) {
+            circulo.setFill(Color.web("#f1c40f")); // Dorado
+        } else if (monto >= 100) {
+            circulo.setFill(Color.web("#2c3e50")); // Negro
+        } else if (monto >= 30) {
+            circulo.setFill(Color.web("#c0392b")); // Rojo
+        } else {
+            circulo.setFill(Color.web("#2980b9")); // Azul
+        }        circulo.setStroke(Color.WHITE);
         circulo.setStrokeWidth(2);
         ficha.getChildren().add(circulo);
 
@@ -768,6 +813,8 @@ public class VistaGrafica implements IVista {
                     + (ganador != null ? ganador.getNombre() + " ($" + ganador.getFichas() + ")" : "") + "!");
             btnSiguienteMano.setVisible(false);
             btnSiguienteMano.setManaged(false);
+            btnVolverLobby.setVisible(true);
+            btnVolverLobby.setManaged(true);
         });
     }
 }

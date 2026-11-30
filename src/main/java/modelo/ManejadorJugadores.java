@@ -108,4 +108,14 @@ public class ManejadorJugadores {
     public List<Jugador> getJugadores() {
         return Collections.unmodifiableList(jugadores);
     }
+
+    public boolean removerJugador(UUID id) {
+        return jugadores.removeIf(j -> j.getId().equals(id));
+    }
+
+    public void limpiarJugadores() {
+        jugadores.clear();
+        indiceTurno = 0;
+        indiceMano = 0;
+    }
 }

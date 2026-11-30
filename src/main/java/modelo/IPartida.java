@@ -19,6 +19,8 @@ public interface IPartida extends IObservableRemoto {
     void retirarse(UUID idJugador) throws RemoteException;
     void descartarCartas(UUID idJugador, List<Integer> indices) throws RemoteException;
     void continuarSiguienteMano() throws RemoteException;
+    void salirDeSala(UUID idJugador) throws RemoteException;
+    void reiniciarSala() throws RemoteException;
 
     List<IJugador> getJugadores() throws RemoteException;
     IJugador getJugadorPorId(UUID id) throws RemoteException;
