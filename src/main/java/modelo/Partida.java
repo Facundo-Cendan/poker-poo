@@ -26,6 +26,7 @@ public class Partida extends ObservableRemoto implements IPartida {
     private final GestorApuestas gestorApuestas;
     private final EvaluadorMano evaluador;
     private final Ranking ranking;
+    private final Map<UUID, Integer> fichasInicialesPartida;
 
     private boolean conLeyApertura;
     private boolean mesaAbierta;
@@ -42,6 +43,7 @@ public class Partida extends ObservableRemoto implements IPartida {
         this.gestorApuestas = new GestorApuestas();
         this.evaluador = new EvaluadorMano();
         this.ranking = new Ranking();
+        this.fichasInicialesPartida = new HashMap<>();
 
         this.conLeyApertura = true;
         this.mesaAbierta = false;
@@ -64,6 +66,7 @@ public class Partida extends ObservableRemoto implements IPartida {
             throw new IllegalStateException("La mesa está llena (máximo " + MAX_JUGADORES + " jugadores).");
         }
         Jugador nuevo = manejadorJugadores.agregarJugador(nombre, fichasIniciales);
+        fichasInicialesPartida.put(nuevo.getId(), fichasIniciales);
         notificarObservadores(EventoPoker.JUGADOR_UNIDO);
         return nuevo;
     }
@@ -74,6 +77,7 @@ public class Partida extends ObservableRemoto implements IPartida {
             throw new IllegalStateException("No puedes salir de la sala una vez iniciada la partida.");
         }
         if (manejadorJugadores.removerJugador(idJugador)) {
+            fichasInicialesPartida.remove(idJugador);
             notificarObservadores(EventoPoker.JUGADOR_UNIDO);
         }
     }
@@ -84,6 +88,7 @@ public class Partida extends ObservableRemoto implements IPartida {
             throw new IllegalStateException("La partida todavía no ha finalizado.");
         }
         manejadorJugadores.limpiarJugadores();
+        fichasInicialesPartida.clear();
         gestorTurnos.reiniciar();
         gestorApuestas.reiniciarParaNuevaMano(false);
         ultimosResultados.clear();
@@ -124,6 +129,7 @@ public class Partida extends ObservableRemoto implements IPartida {
         }
         if (verificarFinPartida()) {
             faseActual = FaseMano.FIN_PARTIDA;
+            registrarGanadorPartida();
             notificarObservadores(EventoPoker.FIN_PARTIDA);
             return;
         }
@@ -379,7 +385,6 @@ public class Partida extends ObservableRemoto implements IPartida {
 
         int bote = gestorApuestas.getBoteTotal();
         ganador.sumarFichas(bote);
-        ranking.registrarVictoria(ganador.getNombre(), bote);
 
         ultimosResultados = new ArrayList<>();
         ultimosResultados.add(new ResultadoShowdown(
@@ -443,9 +448,6 @@ public class Partida extends ObservableRemoto implements IPartida {
         for (Jugador j : manejadorJugadores.getJugadores()) {
             if (evaluaciones.containsKey(j.getId())) {
                 int ganado = gananciasPorJugador.getOrDefault(j.getId(), 0);
-                if (ganado > 0) {
-                    ranking.registrarVictoria(j.getNombre(), ganado);
-                }
                 ultimosResultados.add(new ResultadoShowdown(
                         j.getNombre(),
                         evaluaciones.get(j.getId()).getTipoJugada(),
@@ -460,11 +462,25 @@ public class Partida extends ObservableRemoto implements IPartida {
         eliminarJugadoresSinFichas();
         if (verificarFinPartida()) {
             faseActual = FaseMano.FIN_PARTIDA;
+            registrarGanadorPartida();
             notificarObservadores(EventoPoker.FIN_PARTIDA);
         } else {
             faseActual = FaseMano.FIN_MANO;
             notificarObservadores(EventoPoker.SHOWDOWN_COMPLETADO);
         }
+    }
+
+    private void registrarGanadorPartida() {
+        manejadorJugadores.getJugadores().stream()
+                .filter(j -> j.getFichas() > 0)
+                .findFirst()
+                .ifPresent(campeon -> {
+                    int iniciales = fichasInicialesPartida.getOrDefault(campeon.getId(), 0);
+                    int gananciaNeta = campeon.getFichas() - iniciales;
+                    if (gananciaNeta > 0) {
+                        ranking.registrarVictoria(campeon.getNombre(), gananciaNeta);
+                    }
+                });
     }
 
     private void eliminarJugadoresSinFichas() throws RemoteException {
