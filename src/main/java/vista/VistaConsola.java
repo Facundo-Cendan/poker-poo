@@ -308,7 +308,7 @@ public class VistaConsola implements IVista {
         }
 
         if (estadoActual == EstadoConsola.EN_SALA_ESPERA) {
-            System.out.println("OPCIONES: [I]niciar partida | [C S/N <ante>] Configurar | [S]alir de la sala | [R]anking");
+            System.out.println("OPCIONES: [I]niciar partida | [C S/N <ante>] Configurar (ej: c n 10) | [S]alir de la sala | [R]anking");
             return;
         }
 

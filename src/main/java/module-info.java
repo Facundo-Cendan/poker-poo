@@ -3,6 +3,7 @@ module ar.edu.unlu.poker {
     requires javafx.fxml;
     requires LibreriaRMIMVC;
     requires java.rmi;
+    requires javafx.media;
 
     exports ar.edu.unlu.poker;
     exports modelo;

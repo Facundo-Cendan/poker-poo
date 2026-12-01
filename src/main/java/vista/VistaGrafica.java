@@ -90,6 +90,11 @@ public class VistaGrafica implements IVista {
     private final Map<String, Image> cacheImagenesFichas = new HashMap<>();
     private Image imagenDorso;
 
+    private final GestorSonido gestorSonido = new GestorSonido();
+    private int cantidadAllInPrevios = 0;
+    private int ultimoBoteRegistrado = 0;
+    private FaseMano ultimaFaseRegistrada = null;
+
     @FXML private StackPane rootContainer;
     @FXML private Group grupoEscalado;
     @FXML private Pane lienzoPrincipal;
@@ -140,6 +145,7 @@ public class VistaGrafica implements IVista {
         cargarImagenMesa();
         cargarImagenesCartas();
         cargarImagenesFichas();
+        gestorSonido.iniciarMusica();
     }
 
     private void cargarImagenMesa() {
@@ -278,6 +284,9 @@ public class VistaGrafica implements IVista {
 
     @FXML
     public void onBotonConfirmarDescarteClick() {
+        if (!indicesDescarte.isEmpty()) {
+            gestorSonido.reproducirDescarte();
+        }
         controlador.descartar(new ArrayList<>(indicesDescarte));
         indicesDescarte.clear();
     }
@@ -296,6 +305,10 @@ public class VistaGrafica implements IVista {
     @Override
     public void mostrarSalaEspera(List<IJugador> jugadores) {
         Platform.runLater(() -> {
+            ultimaFaseRegistrada = FaseMano.ESPERANDO_JUGADORES;
+            ultimoBoteRegistrado = 0;
+            cantidadAllInPrevios = 0;
+
             lblMensajeLobby.setText("");
             panelLobby.setVisible(true);
             panelLobby.setManaged(true);
@@ -324,6 +337,32 @@ public class VistaGrafica implements IVista {
 
             try {
                 FaseMano fase = partida.getFaseActual();
+                int boteActual = partida.getBoteTotal();
+                long allInActuales = partida.getJugadores().stream()
+                        .filter(j -> j.getEstado() == EstadoJugador.ALL_IN)
+                        .count();
+
+                // 1. Nueva mano / siguiente ronda -> sonido de baraja
+                if (fase == FaseMano.APUESTAS_PRE_DESCARTE
+                        && ultimaFaseRegistrada != FaseMano.APUESTAS_PRE_DESCARTE) {
+                    cantidadAllInPrevios = (int) allInActuales;
+                    ultimoBoteRegistrado = boteActual;
+                    gestorSonido.reproducirBaraja();
+                } else if (boteActual > ultimoBoteRegistrado) {
+                    // 2. Aumentó el bote -> All-In o apuesta normal de fichas
+                    if (allInActuales > cantidadAllInPrevios) {
+                        gestorSonido.reproducirAllIn();
+                        cantidadAllInPrevios = (int) allInActuales;
+                    } else {
+                        gestorSonido.reproducirFichas();
+                    }
+                    ultimoBoteRegistrado = boteActual;
+                } else {
+                    ultimoBoteRegistrado = boteActual;
+                    cantidadAllInPrevios = (int) allInActuales;
+                }
+                ultimaFaseRegistrada = fase;
+
                 if (fase != FaseMano.FIN_MANO && fase != FaseMano.FIN_PARTIDA && fase != FaseMano.SHOWDOWN) {
                     this.resultadosActuales.clear();
                 }
@@ -863,6 +902,7 @@ public class VistaGrafica implements IVista {
     @Override
     public void mostrarFinPartida(IJugador ganador) {
         Platform.runLater(() -> {
+            gestorSonido.reproducirGanador();
             lblTurno.setText("¡CAMPEÓN DE LA MESA: "
                     + (ganador != null ? ganador.getNombre() + " ($" + ganador.getFichas() + ")" : "") + "!");
             btnSiguienteMano.setVisible(false);
