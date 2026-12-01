@@ -30,6 +30,7 @@ public interface IPartida extends IObservableRemoto {
     int getBoteTotal() throws RemoteException;
     boolean isMesaAbierta() throws RemoteException;
     boolean isConLeyApertura() throws RemoteException;
+    boolean puedeAbrir(UUID idJugador) throws RemoteException;
     List<ResultadoShowdown> getResultadosShowdown() throws RemoteException;
     List<String> obtenerTop5() throws RemoteException;
     List<Integer> getMontosPozos() throws RemoteException;

@@ -777,8 +777,14 @@ public class VistaGrafica implements IVista {
 
             if (enApuestas && esMiTurno && ultimoMiJugador != null) {
                 int faltante = Math.max(0, ultimaPartida.getApuestaActual() - ultimoMiJugador.getApuestaEnRonda());
+                int misFichas = ultimoMiJugador.getFichas();
+                boolean habilitadoAbrir = (fase != FaseMano.APUESTAS_PRE_DESCARTE)
+                        || ultimaPartida.puedeAbrir(ultimoMiJugador.getId());
+
                 btnIgualar.setText(faltante > 0 ? "Igualar ($" + faltante + ")" : "Igualar");
-                btnIgualar.setDisable(faltante == 0);
+                btnIgualar.setDisable(faltante == 0 || misFichas < faltante);
+                btnApostarSubir.setDisable(!habilitadoAbrir || misFichas <= faltante);
+                btnAllIn.setDisable(!habilitadoAbrir);
                 btnPasar.setDisable(faltante > 0);
             }
 

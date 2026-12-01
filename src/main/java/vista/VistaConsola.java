@@ -283,7 +283,9 @@ public class VistaConsola implements IVista {
                 mostrarCartasPropias(miJugador.getMano(), jugada);
             }
 
-            mostrarOpcionesDisponibles();
+            if (fase != FaseMano.FIN_MANO && fase != FaseMano.FIN_PARTIDA) {
+                mostrarOpcionesDisponibles();
+            }
         } catch (RemoteException e) {
             System.out.println("[ERROR RED] " + e.getMessage());
         }
@@ -332,16 +334,23 @@ public class VistaConsola implements IVista {
                 int faltante = (ultimaPartida != null && ultimoMiJugador != null)
                         ? Math.max(0, ultimaPartida.getApuestaActual() - ultimoMiJugador.getApuestaEnRonda())
                         : 0;
-                if (faltante > 0) {
+                int misFichas = (ultimoMiJugador != null) ? ultimoMiJugador.getFichas() : 0;
+                boolean habilitadoAbrir = (ultimaPartida == null || ultimoMiJugador == null
+                        || ultimaPartida.getFaseActual() != FaseMano.APUESTAS_PRE_DESCARTE
+                        || ultimaPartida.puedeAbrir(ultimoMiJugador.getId()));
+
+                if (!habilitadoAbrir) {
+                    System.out.println("TU TURNO (Sin Par de Jotas+ para abrir): [P]asar | [F]old (Retirarse)");
+                } else if (faltante > 0 && misFichas < faltante) {
+                    System.out.println("TU TURNO (Fichas insuficientes para igualar $" + faltante + "): [ALL] All-In ($" + misFichas + ") | [F]old (Retirarse)");
+                } else if (faltante > 0) {
                     System.out.println("TU TURNO: [I]gualar ($" + faltante + ") | [A <monto>] Subir | [ALL] All-In | [F]old");
                 } else {
                     System.out.println("TU TURNO: [P]asar | [A <monto>] Apostar | [ALL] All-In | [F]old (Retirarse)");
                 }
             } catch (RemoteException e) {
-                System.out.println("TU TURNO: [P]asar | [IG]ualar | [A <monto>] | [ALL] | [F]old");
+                System.out.println("TU TURNO: [P]asar | [I]gualar | [A <monto>] | [ALL] | [F]old");
             }
-        } else if (estadoActual == EstadoConsola.EN_DESCARTE) {
-            System.out.println("TU TURNO DESCARTE: [D 1 3 ...] Cartas a cambiar (1-5) | [S] Servido (no cambiar)");
         }
     }
 
@@ -359,6 +368,9 @@ public class VistaConsola implements IVista {
                     + (r.getFichasGanadas() > 0 ? " | GANÓ +$" + r.getFichasGanadas() : ""));
         }
         System.out.println("======================================================");
+        if (estadoActual == EstadoConsola.FIN_MANO) {
+            mostrarOpcionesDisponibles();
+        }
     }
 
     @Override

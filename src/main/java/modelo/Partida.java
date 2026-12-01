@@ -199,6 +199,9 @@ public class Partida extends ObservableRemoto implements IPartida {
         if (diferencia <= 0) {
             throw new IllegalStateException("No hay apuesta que igualar; puedes pasar o apostar.");
         }
+        if (jugador.getFichas() < diferencia) {
+            throw new IllegalArgumentException("No tienes suficientes fichas para igualar ($" + diferencia + "). Debes ir All-In o retirarte.");
+        }
 
         gestorApuestas.registrarApuesta(jugador, diferencia, false);
         gestorTurnos.registrarAccionJugador(idJugador);
@@ -216,7 +219,6 @@ public class Partida extends ObservableRemoto implements IPartida {
 
         if (faseActual == FaseMano.APUESTAS_PRE_DESCARTE && conLeyApertura && !mesaAbierta) {
             if (!validarLeyApertura(jugador)) {
-                notificarObservadores(EventoPoker.LEY_APERTURA_NO_CUMPLIDA);
                 throw new IllegalStateException("Ley de apertura: necesitas al menos Par de Jotas para abrir.");
             }
             mesaAbierta = true;
@@ -249,7 +251,6 @@ public class Partida extends ObservableRemoto implements IPartida {
         boolean esApertura = (faseActual == FaseMano.APUESTAS_PRE_DESCARTE && conLeyApertura && !mesaAbierta);
         if (esApertura) {
             if (!validarLeyApertura(jugador)) {
-                notificarObservadores(EventoPoker.LEY_APERTURA_NO_CUMPLIDA);
                 throw new IllegalStateException("Ley de apertura: necesitas al menos Par de Jotas para abrir con All-In.");
             }
             mesaAbierta = true;
@@ -326,6 +327,15 @@ public class Partida extends ObservableRemoto implements IPartida {
         faseActual = FaseMano.DESCARTE;
         gestorTurnos.iniciarRondaDescarte(manejadorJugadores.getJugadores(), jugadorQueAbrio);
         notificarObservadores(EventoPoker.CAMBIO_FASE);
+    }
+
+    @Override
+    public boolean puedeAbrir(UUID idJugador) throws RemoteException {
+        if (!conLeyApertura || mesaAbierta) {
+            return true;
+        }
+        Jugador j = manejadorJugadores.buscarPorId(idJugador);
+        return j != null && evaluador.cumpleLeyApertura(j.getMano());
     }
 
     @Override

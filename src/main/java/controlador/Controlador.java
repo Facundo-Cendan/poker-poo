@@ -38,7 +38,13 @@ public class Controlador implements IControladorRemoto {
                     : null;
 
             switch (ev) {
-                case JUGADOR_UNIDO -> vista.mostrarSalaEspera(partida.getJugadores());
+                case JUGADOR_UNIDO -> {
+                    List<IJugador> jugadores = partida.getJugadores();
+                    if (idMiJugador != null && jugadores.stream().noneMatch(j -> j.getId().equals(idMiJugador))) {
+                        idMiJugador = null;
+                    }
+                    vista.mostrarSalaEspera(jugadores);
+                }
                 case LEY_APERTURA_NO_CUMPLIDA ->
                         vista.mostrarMensaje("Ley de apertura: se necesita al menos Par de Jotas para abrir.");
                 case MANO_DESIERTA_SIN_APERTURA ->
