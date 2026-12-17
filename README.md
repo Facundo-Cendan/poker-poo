@@ -7,7 +7,7 @@ LEGAJO: 213387
 
 ## Descripción
 
-Este proyecto es una implementación del clásico **Póker Cerrado (5-Card Draw)** en Java, diseñado con arquitectura cliente-servidor para jugar en red local.
+Este proyecto es una implementación del clásico **Póker Cerrado (5-Card Draw)** en Java, diseñado con arquitectura cliente-servidor mediante Java RMI.
 
 ## Características principales
 
