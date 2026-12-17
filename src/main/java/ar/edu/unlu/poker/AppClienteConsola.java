@@ -4,22 +4,36 @@ import ar.edu.unlu.rmimvc.RMIMVCException;
 import ar.edu.unlu.rmimvc.cliente.Cliente;
 import controlador.Controlador;
 import java.rmi.RemoteException;
-import java.util.Scanner;
+import java.util.Optional;
+import javafx.application.Application;
+import javafx.application.Platform;
+import javafx.scene.control.Alert;
+import javafx.scene.control.TextInputDialog;
+import javafx.stage.Stage;
 import vista.VistaConsola;
 
-public class AppClienteConsola {
-    public static void main(String[] args) {
-        Scanner sc = new Scanner(System.in);
-        System.out.print("IP del Servidor [Enter para 127.0.0.1]: ");
-        String entrada = sc.nextLine().trim();
+public class AppClienteConsola extends Application {
 
-        String ipServidor = entrada.isEmpty() ? ConfigRed.IP_LOOPBACK : entrada;
+    @Override
+    public void start(Stage stage) {
+        TextInputDialog dialog = new TextInputDialog(ConfigRed.IP_LOOPBACK);
+        dialog.setTitle("Conexión al Servidor");
+        dialog.setHeaderText("Póker - Consola");
+        dialog.setContentText("IP del Servidor (Enter para jugar en esta PC):");
+
+        Optional<String> resultado = dialog.showAndWait();
+        if (resultado.isEmpty()) {
+            Platform.exit();
+            return;
+        }
+
+        String ipServidor = resultado.get().trim().isEmpty()
+                ? ConfigRed.IP_LOOPBACK
+                : resultado.get().trim();
         String ipCliente = ConfigRed.resolverIpClienteParaServidor(ipServidor);
         int puertoCliente = ConfigRed.obtenerPuertoClienteLibre();
 
         System.setProperty("java.rmi.server.hostname", ipCliente);
-        System.out.println("Iniciando Cliente Consola en " + ipCliente + ":" + puertoCliente
-                + " -> Servidor " + ipServidor + ":" + ConfigRed.PUERTO_SERVIDOR);
 
         Controlador controlador = new Controlador();
         VistaConsola vista = new VistaConsola();
@@ -32,7 +46,17 @@ public class AppClienteConsola {
             cliente.iniciar(controlador);
             vista.iniciar();
         } catch (RemoteException | RMIMVCException e) {
-            System.err.println("Error al conectar con el servidor: " + e.getMessage());
+            Alert error = new Alert(Alert.AlertType.ERROR);
+            error.setTitle("Error de conexión");
+            error.setHeaderText("No se pudo conectar con el servidor");
+            error.setContentText(e.getMessage());
+            error.showAndWait();
+            Platform.exit();
+            System.exit(1);
         }
+    }
+
+    public static void main(String[] args) {
+        launch(args);
     }
 }

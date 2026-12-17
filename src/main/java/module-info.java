@@ -4,6 +4,7 @@ module ar.edu.unlu.poker {
     requires LibreriaRMIMVC;
     requires java.rmi;
     requires javafx.media;
+    requires java.desktop;
 
     exports ar.edu.unlu.poker;
     exports modelo;
