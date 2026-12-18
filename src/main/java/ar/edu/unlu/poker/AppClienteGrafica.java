@@ -12,6 +12,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.TextInputDialog;
 import javafx.stage.Stage;
 import vista.VistaGrafica;
+import javafx.scene.control.Alert;
 
 public class AppClienteGrafica extends Application {
 
@@ -52,7 +53,15 @@ public class AppClienteGrafica extends Application {
             cliente.iniciar(controlador);
             vista.iniciar();
         } catch (RemoteException | RMIMVCException e) {
-            System.err.println("Error al conectar con el servidor: " + e.getMessage());
+            e.printStackTrace();
+            Alert error = new Alert(Alert.AlertType.ERROR);
+            error.setTitle("Error de conexión");
+            error.setHeaderText("No se pudo conectar con el servidor");
+            error.setContentText(e.getMessage());
+            error.showAndWait();
+            Platform.exit();
+            System.exit(1);
+            return;
         }
 
         stage.setTitle("Póker - Puerto " + puertoCliente);

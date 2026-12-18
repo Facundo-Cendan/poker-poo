@@ -20,7 +20,7 @@ public class GestorApuestas {
 
     public void reiniciarParaNuevaMano(boolean arrastrarPozoAnterior) {
         if (arrastrarPozoAnterior) {
-            this.pozoArrastradoManoDesierta += getBoteTotal();
+            this.pozoArrastradoManoDesierta = getBoteTotal();
         } else {
             this.pozoArrastradoManoDesierta = 0;
         }

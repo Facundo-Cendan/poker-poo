@@ -115,13 +115,15 @@ public class Controlador implements IControladorRemoto {
         }
     }
 
-    public void configurarPartida(boolean conLeyApertura, int apuestaBase) {
+    public boolean configurarPartida(boolean conLeyApertura, int apuestaBase) {
         try {
             partida.configurarPartida(conLeyApertura, apuestaBase);
             vista.mostrarMensaje("Configuración actualizada (Ley de apertura: "
                     + (conLeyApertura ? "SÍ" : "NO") + ", Ante: $" + apuestaBase + ").");
+            return true;
         } catch (Exception e) {
             vista.mostrarMensaje("Error al configurar: " + extraerMensajeError(e));
+            return false;
         }
     }
 

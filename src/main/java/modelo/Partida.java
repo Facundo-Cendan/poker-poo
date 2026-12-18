@@ -159,6 +159,11 @@ public class Partida extends ObservableRemoto implements IPartida {
         }
 
         gestorApuestas.calcularPozos(jugadores);
+        if (manejadorJugadores.contarJugadoresQuePuedenApostar() == 0) {
+            this.ultimaAccion = "Todos los jugadores quedaron All-In con el ante. Se define en Showdown.";
+            resolverShowdown();
+            return;
+        }
         prepararRondaApuestas(FaseMano.APUESTAS_PRE_DESCARTE, gestorTurnos.getJugadorActual(jugadores));
         this.ultimaAccion = "Nueva mano repartida. Ante cobrado: $" + apuestaBase + ".";
         notificarObservadores(EventoPoker.INICIO_MANO);
@@ -310,6 +315,13 @@ public class Partida extends ObservableRemoto implements IPartida {
         gestorApuestas.calcularPozos(manejadorJugadores.getJugadores());
 
         if (faseActual == FaseMano.APUESTAS_PRE_DESCARTE && conLeyApertura && !mesaAbierta) {
+            boolean hayAllIn = manejadorJugadores.getJugadores().stream()
+                    .anyMatch(j -> j.getEstado() == EstadoJugador.ALL_IN);
+            if (hayAllIn) {
+                this.ultimaAccion = "Nadie abrió, pero hay jugadores All-In. Se define en Showdown.";
+                resolverShowdown();
+                return;
+            }
             this.ultimaAccion = "Nadie abrió la mesa. Se acumula el pozo de $" + gestorApuestas.getBoteTotal() + ".";
             notificarObservadores(EventoPoker.MANO_DESIERTA_SIN_APERTURA);
             iniciarNuevaMano(true);

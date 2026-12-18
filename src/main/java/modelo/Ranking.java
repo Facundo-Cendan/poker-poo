@@ -21,7 +21,7 @@ public class Ranking implements Serializable {
         if (nombre == null || nombre.isBlank() || fichasGanadas <= 0) {
             return;
         }
-        puntajes.merge(nombre, fichasGanadas, Integer::sum);
+        puntajes.merge(nombre, fichasGanadas, Integer::max);
         guardar();
     }
 

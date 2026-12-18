@@ -260,8 +260,9 @@ public class VistaGrafica implements IVista {
     public void onBotonIniciarClick() {
         try {
             int ante = Integer.parseInt(txtApuestaBase.getText().trim());
-            controlador.configurarPartida(chkLeyApertura.isSelected(), ante);
-            controlador.iniciarPartida();
+            if (controlador.configurarPartida(chkLeyApertura.isSelected(), ante)) {
+                controlador.iniciarPartida();
+            }
         } catch (NumberFormatException e) {
             lblMensajeLobby.setText("El Ante debe ser un número entero válido.");
         }
